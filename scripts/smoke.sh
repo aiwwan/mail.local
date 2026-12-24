@@ -26,6 +26,8 @@ print("smoke: version=%s projects=%d" % (d["version"], len(ps)))
 '
 
 fetch "$BASE/" | grep '/assets/app.js' >/dev/null
+fetch "$BASE/" | grep '/assets/glass.css' >/dev/null
 fetch "$BASE/assets/app.js" | grep 'refresh(true)' >/dev/null
+fetch "$BASE/assets/glass.css" | grep '\.glass' >/dev/null
 fetch "$BASE/assets/apple.css" >/dev/null
 echo "smoke OK: $BASE"

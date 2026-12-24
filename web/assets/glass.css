@@ -95,8 +95,6 @@
   .machine-row{display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:20px}
   .machine-row span:first-child{color:var(--muted)}
   .machine-row span:last-child{font-weight:600;text-align:right}
-  .demo-note{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:18px;color:var(--muted)}
-  .demo-note svg{width:16px;height:16px;flex:none;margin-top:1px;color:var(--amber)}
 
   /* ---------- Main ---------- */
   main{padding:28px 28px 56px;min-width:0}
@@ -234,16 +232,6 @@
     .switches{width:100%;margin-right:0}
   }
 
-  /* ---------- Discovered ---------- */
-  .discovered-list{display:flex;flex-direction:column;gap:12px}
-  .found{padding:16px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-  .found-icon{flex:none;width:44px;height:44px;border-radius:30%;display:grid;place-items:center;
-    background:rgba(251,191,36,.16);color:#fcd34d;border:1px solid rgba(251,191,36,.35)}
-  .found-icon svg{width:21px;height:21px}
-  .found-body{flex:1;min-width:200px}
-  .found-cmd{font-family:var(--font-mono);font-size:13px;color:var(--muted);word-break:break-all}
-  .found-actions{display:flex;gap:8px;flex-wrap:wrap}
-
   /* ---------- Dialogs ---------- */
   dialog{
     width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow:auto;
@@ -269,10 +257,6 @@
     background:rgba(4,8,20,.55);border:1px solid var(--outline);border-radius:14px;padding:16px;
     max-height:46dvh;overflow:auto;color:#c7d6f5;margin:0;
   }
-  .detail-grid{display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px 16px;font-size:15px}
-  .detail-grid dt{color:var(--muted);font-size:13px;padding-top:2px}
-  .detail-grid dd{margin:0;word-break:break-all}
-  .detail-grid .mono{font-family:var(--font-mono);font-size:13px}
   form .field{margin-bottom:16px}
   form label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:7px}
   form input[type="text"],form select{
@@ -317,7 +301,6 @@
     .nav a{padding:0 9px;gap:6px;font-size:13px;white-space:nowrap}
     .nav a svg{width:16px;height:16px}
     .brand-mark{width:40px;height:40px}
-    .demo-note{margin:0}
     .nav .count{display:none}
     .side-foot{margin-top:0}
     .machine{display:flex;flex-wrap:wrap;gap:4px 20px;padding:12px 16px}
@@ -361,7 +344,7 @@
   .dot.on{background:var(--green);box-shadow:0 0 0 4px rgba(52,211,153,.16)}
   .dot.warn{background:var(--amber)}
   .dot.off{background:var(--gray)}
-  .tag{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--glass-strong);border:1px solid var(--outline);color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap}
+  .tag{display:inline-flex;align-items:center;max-width:100%;min-height:22px;padding:2px 9px;border-radius:999px;background:var(--glass-strong);border:1px solid var(--outline);color:var(--muted);font-size:12px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
   .mono{font-family:var(--font-mono);font-size:13px;color:var(--muted)}
   .cmd{margin-top:4px;font-family:var(--font-mono);font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .switch.is-disabled{opacity:.45;cursor:not-allowed}

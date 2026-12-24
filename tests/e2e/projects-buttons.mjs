@@ -29,7 +29,7 @@ const FAILS=[];
 function check(name,cond,extra=''){console.log((cond?'PASS ':'FAIL ')+name+(extra?'  '+extra:''));if(!cond)FAILS.push(name)}
 const getStatus=async()=>{const r=await fetch(B+'/api/status',{cache:'no-store'});return r.json()};
 const projOf=(d,pid)=>d.projects.find(p=>p.id===pid);
-const toast=()=>ev(`document.querySelector('.ap-toast')?.textContent||''`);
+const toast=()=>ev(`document.querySelector('.toast')?.textContent||''`);
 const click=sel=>ev(`(()=>{const el=document.querySelector(${JSON.stringify(sel)});if(!el)return 'NOELEM';if(el.disabled)return 'DISABLED';el.click();return 'OK'})()`);
 async function waitFor(fn,timeout=12000,interval=150){
   const end=Date.now()+timeout;let last=null;
@@ -49,9 +49,9 @@ console.log('version',d0.version,'initial',JSON.stringify(Object.fromEntries(ids
 // 卡片与开关可用性（5 个项目都具备 LaunchAgent，所以应全部可用）
 for(const pid of ids){
   const info=await ev(`(()=>{const c=document.querySelector('.proj[data-proj-id="${pid}"]');if(!c)return null;
-    return {buttons:[...c.querySelectorAll('.proj-actions button')].map(b=>b.textContent.trim()),
-      switches:[...c.querySelectorAll('.proj-toggles .ap-switch')].map(x=>({label:x.getAttribute('aria-label'),checked:x.checked,disabled:x.disabled})),
-      grey:c.querySelectorAll('.proj-toggle.is-disabled').length}})()`);
+    return {buttons:[...c.querySelectorAll('.proj-controls button')].map(b=>b.textContent.trim()),
+      switches:[...c.querySelectorAll('.switches input[type=checkbox]')].map(x=>({label:x.getAttribute('aria-label'),checked:x.checked,disabled:x.disabled})),
+      grey:c.querySelectorAll('.switch.is-disabled').length}})()`);
   check(`${pid} 卡片含 重启/停止/日志 与 两个开关且均可用`, !!info && info.buttons.join(',')==='重启,停止,日志' && info.switches.length===2 && info.switches.every(s=>!s.disabled) && info.grey===0, JSON.stringify(info));
 }
 
@@ -106,10 +106,10 @@ try{
     // 4. 日志
     r=await click(`.proj[data-proj-id="${pid}"] [data-proj-log="${pid}"]`);
     await sleep(700);
-    const logInfo=await ev(`(()=>{const e=document.querySelector('#log');const pre=e.querySelector('.log-pre');return {visible:!!e&&e.offsetParent!==null,title:e.querySelector('.log-title')?.textContent||'',len:pre?pre.textContent.length:0}})()`);
+    const logInfo=await ev(`(()=>{const dlg=document.getElementById('logDialog');const pre=document.getElementById('logPre');return {visible:!!dlg&&dlg.open,title:document.getElementById('logTitle')?.textContent||'',len:pre?pre.textContent.length:0}})()`);
     check(`${name} 日志按钮打开日志且有内容`, r==='OK'&&logInfo.visible&&logInfo.len>0, JSON.stringify(logInfo));
-    await ev(`document.querySelector('[data-close-log]')?.click()`);await sleep(350);
-    const closed=await ev(`(()=>{const e=document.querySelector('#log');return !e||e.textContent.trim().length===0})()`);
+    await ev(`document.getElementById('logClose')?.click()`);await sleep(350);
+    const closed=await ev(`(()=>{const dlg=document.getElementById('logDialog');const pre=document.getElementById('logPre');return !!dlg&&!dlg.open&&pre.textContent.trim().length===0})()`);
     check(`${name} 日志可关闭`, closed);
 
     // 5. 开机自启：切换 -> 校验 DOM/后端/plist -> 还原

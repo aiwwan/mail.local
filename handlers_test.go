@@ -31,7 +31,7 @@ func TestStaticAssetsAndAuth(t *testing.T) {
 	a.token = "s3cret"
 	h := a.handler()
 
-	for _, path := range []string{"/", "/assets/app.js", "/assets/apple.css", "/assets/apple-dark.css"} {
+	for _, path := range []string{"/", "/assets/app.js", "/assets/glass.css", "/assets/apple.css", "/assets/apple-dark.css"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -40,6 +40,9 @@ func TestStaticAssetsAndAuth(t *testing.T) {
 		}
 		if path == "/" && !strings.Contains(w.Body.String(), `<script src="/assets/app.js"></script>`) {
 			t.Errorf("index should load app.js")
+		}
+		if path == "/" && !strings.Contains(w.Body.String(), `href="/assets/glass.css"`) {
+			t.Errorf("index should load glass.css")
 		}
 		if path == "/assets/app.js" && !strings.Contains(w.Body.String(), "refresh(true)") {
 			t.Errorf("app.js content missing")

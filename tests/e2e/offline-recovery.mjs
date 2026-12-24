@@ -24,10 +24,10 @@ const startCaddy=()=>fetch('http://127.0.0.1:8765/api/action',{method:'POST',hea
 // ===== A. 正常（127.0.0.1）日志按钮 =====
 await send('Page.navigate',{url:'http://127.0.0.1:8765/'});await sleep(1600);
 await ev(`document.querySelector('.proj[data-proj-id="service:mangago"] [data-proj-log]').click()`);
-await waitFor(async()=>({ok:await ev(`!!document.querySelector('#log .log-pre')`)}),6000);
-let a=await ev(`(()=>{const p=document.querySelector('#log .log-pre');return {len:p?p.textContent.length:0,title:document.querySelector('.log-title')?.textContent,hidden:document.getElementById('offline').hidden}})()`);
+await waitFor(async()=>({ok:await ev(`(()=>{const d=document.getElementById('logDialog');return d.open})()`)}),6000);
+let a=await ev(`(()=>{const p=document.getElementById('logPre');return {len:p?p.textContent.length:0,title:document.getElementById('logTitle')?.textContent,hidden:document.getElementById('offline').hidden}})()`);
 check('本机页面日志按钮正常打开且有内容', a.len>0&&a.title==='日志 · mangago'&&a.hidden===true, JSON.stringify(a));
-await ev(`document.querySelector('#log [data-close-log]').click()`);await sleep(300);
+await ev(`document.getElementById('logClose').click()`);await sleep(300);
 await shot('/tmp/v172-normal.png');
 
 // ===== B. main.local 页面 → 停止 manga-caddy → 断连提示 =====
@@ -45,20 +45,20 @@ await shot('/tmp/v172-offline.png');
 // 断连时点日志
 const errsBefore=events.length;
 await ev(`document.querySelector('.proj[data-proj-id="service:mangago"] [data-proj-log]').click()`);
-await waitFor(async()=>({ok:await ev(`!!document.querySelector('#log .log-pre')`)}),5000);
-let ol=await ev(`(()=>{const p=document.querySelector('#log .log-pre');return {toast:document.querySelector('.ap-toast')?.textContent||'',title:document.querySelector('.log-title')?.textContent||'',text:p?p.textContent.slice(0,140):''}})()`);
+await waitFor(async()=>({ok:await ev(`document.getElementById('logDialog').open`)}),5000);
+let ol=await ev(`(()=>{const p=document.getElementById('logPre');return {toast:document.querySelector('.toast')?.textContent||'',title:document.getElementById('logTitle')?.textContent||'',text:p?p.textContent.slice(0,140):''}})()`);
 check('断连时点日志不再静默：有 toast 提示且日志区显示原因', /日志加载失败/.test(ol.toast)&&/断开|127\.0\.0\.1:8765|入口服务/.test(ol.text), JSON.stringify(ol).slice(0,240));
 await shot('/tmp/v172-offline-log.png');
 
 // ===== C. 通过本机地址恢复 Caddy → 页面应自动重连 =====
 const r=await startCaddy();console.log('start caddy:',JSON.stringify(r));
-w=await waitFor(async()=>{const s=await ev(`(()=>{const o=document.getElementById('offline');const c=document.querySelector('.proj[data-proj-id="service:manga-caddy"] .proj-status')?.textContent;return {hidden:o.hidden,bodyOff:document.body.classList.contains('is-offline'),status:c,offline:typeof offline!=='undefined'?offline:null}})()`);return {ok:s.hidden&&!s.bodyOff&&s.status==='运行中',s}},9000);
+w=await waitFor(async()=>{const s=await ev(`(()=>{const o=document.getElementById('offline');const c=document.querySelector('.proj[data-proj-id="service:manga-caddy"] .status')?.textContent;return {hidden:o.hidden,bodyOff:document.body.classList.contains('is-offline'),status:c,offline:typeof offline!=='undefined'?offline:null}})()`);return {ok:s.hidden&&!s.bodyOff&&s.status==='运行中',s}},9000);
 check('Caddy 恢复后页面自动重连（提示条消失、卡片回到运行中）', w.ok, JSON.stringify(w.s));
 check('恢复后旧数据不再置灰', await ev(`getComputedStyle(document.getElementById('sys')).opacity`)==='1');
-await ev(`document.querySelector('#log [data-close-log]').click()`);await sleep(300);
+await ev(`document.getElementById('logClose').click()`);await sleep(300);
 await ev(`document.querySelector('.proj[data-proj-id="service:mangago"] [data-proj-log]').click()`);
-w=await waitFor(async()=>({ok:await ev(`!!document.querySelector('#log .log-pre')&&document.querySelector('#log .log-pre').textContent.length>0`)}),6000);
-const rec=await ev(`(()=>{const p=document.querySelector('#log .log-pre');return {len:p?p.textContent.length:0,toast:document.querySelector('.ap-toast')?.textContent||''}})()`);
+w=await waitFor(async()=>({ok:await ev(`document.getElementById('logDialog').open&&document.getElementById('logPre').textContent.length>0`)}),6000);
+const rec=await ev(`(()=>{const p=document.getElementById('logPre');return {len:p?p.textContent.length:0,toast:document.querySelector('.toast')?.textContent||''}})()`);
 check('恢复后日志按钮恢复正常', w.ok&&rec.len>0, JSON.stringify(rec));
 await shot('/tmp/v172-recovered.png');
 

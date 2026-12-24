@@ -4,7 +4,6 @@
 const token=new URLSearchParams(location.search).get('token')||'';
 const H=token?{'X-Token':token}:{};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let statusData=null;
 let servicesByName={};
@@ -138,7 +137,11 @@ function renderLog(title,sub,text){
   pre.scrollTop=pre.scrollHeight;
 }
 document.getElementById('logClose').addEventListener('click',()=>logDialog.close());
-logDialog.addEventListener('close',()=>refresh(true));
+logDialog.addEventListener('click',e=>{if(e.target===logDialog)logDialog.close()});
+logDialog.addEventListener('close',()=>{
+  document.getElementById('logPre').textContent='';
+  refresh(true);
+});
 async function showLog(name){
   try{
     const d=await api('/api/log?name='+encodeURIComponent(name));
@@ -571,7 +574,7 @@ function sparkSvg(points,color){
     return x+','+y;
   }).join(' ');
   return '<svg class="spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">'+
-    '<polyline class="area" fill="'+color+'" points="0,30 '+pts+' 120,30"></polyline>'+
+    '<polyline class="area" style="fill:'+color+'" points="0,30 '+pts+' 120,30"></polyline>'+
     '<polyline stroke="'+color+'" points="'+pts+'"></polyline></svg>';
 }
 function gaugeCard(o){
@@ -669,8 +672,9 @@ function render(d){
 
   aux+='<section id="discovered" aria-label="自动发现"><div class="section-head"><h2>自动发现</h2>'+
     '<span class="small">正在运行但还没纳入管理的进程与 LaunchAgent</span></div>';
+  // 未登记进程默认折叠（可能几十项），避免首屏被长列表占满；展开状态按折叠 id 保留
   if(disc.length){
-    aux+='<div class="discovered-list">'+disc.map(discCard).join('')+'</div>';
+    aux+=foldHtml('disc','可纳入的进程',disc.length,disc.map(discCard).join(''));
   }
   if(agents.length){
     aux+=foldHtml('agents','已有 LaunchAgent（可纳入）',agents.length,agents.map(agentCard).join(''));
