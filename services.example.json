@@ -1,0 +1,40 @@
+{
+  "services": [
+    {
+      "autostart": false,
+      "command": "python3 -m http.server 8899",
+      "desc": "演示静态站",
+      "group": "Web 服务",
+      "keep_alive": false,
+      "match": "http.server 8899",
+      "name": "demo-web",
+      "port": 8899,
+      "url": "http://macmini.local:8899"
+    },
+    {
+      "autostart": true,
+      "command": "python3 /Users/你的用户名/scripts/agent.py",
+      "cwd": "/Users/你的用户名/scripts",
+      "desc": "常驻 agent 脚本示例",
+      "env": {"EXAMPLE_KEY": "value"},
+      "group": "AI Agent",
+      "keep_alive": true,
+      "match": "scripts/agent.py",
+      "name": "my-agent"
+    },
+    {
+      "autostart": true,
+      "command": "/Users/你的用户名/WorkBuddy/code/manga-go/mangago",
+      "cwd": "/Users/你的用户名/WorkBuddy/code/manga-go",
+      "desc": "从已有 LaunchAgent 纳入（local.mangago），保留原 label 与原日志路径",
+      "group": "Web 服务",
+      "keep_alive": true,
+      "label": "local.mangago",
+      "log_path": "/tmp/mangago.log",
+      "name": "mangago",
+      "port": 8080,
+      "source": "launchagent",
+      "url": "http://manga.local"
+    }
+  ]
+}

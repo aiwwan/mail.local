@@ -1,0 +1,1340 @@
+@charset "UTF-8";
+/*
+ apple.css -- apple-ui design system, layer 1 of 2
+ =============================================================================
+ SCOPE      Framework-agnostic Apple-style visual / motion / interaction base.
+            Pure CSS custom properties only: no framework, no build step,
+            no external font files, no @import, no network requests.
+ COMPANION  apple-dark.css (dark overrides). Load it AFTER this file.
+ TARGET     @layer support: Chrome/Edge 99+, Safari 15.4+, Firefox 97+.
+            Every rule lives inside one `@layer apple { ... }` block, so the
+            layer ranks below all unlayered host styles. Host design systems
+            win naturally; removing one <link> fully rolls back. No forced
+            priority modifier is used anywhere.
+
+ MANUAL DOWNGRADE (when @layer is unsupported)
+   1. Delete the single line `@layer apple {` that immediately follows this
+      header block. It is the only such line in the file.
+   2. Delete the last `}` of the file, which is the final non-empty line
+      before EOF.
+   3. Inside the block nothing changes: indentation and selectors stay valid.
+   Hardcoded line numbers drift on every edit, so these steps name only
+   greppable constructs. Grep for them; never trust a line number in this file.
+
+ NAMING     Every custom property is `--ap-*` prefixed and declared only on
+            :root / [data-theme=...]. No non-`--ap-` custom property is
+            defined, so host tokens such as --color-* or --space-* are never
+            shadowed.
+
+ CONTRAST   WCAG 2.1 relative-luminance formula; label rgba flattened onto its
+            background before measuring.
+   LIGHT  #000 on #FFFFFF 21.00 PASS | #000 on #F2F2F7 18.63 PASS
+          #67676C on #FFFFFF 5.63 PASS | #67676C on #F2F2F7 4.99 PASS
+          #C5C5C7 on #FFFFFF 1.73 deco | #DCDCDD on #FFFFFF 1.37 deco
+   DARK   #FFFFFF on #000000 21.00 PASS | on #1C1C1E 17.02 PASS | on #2C2C2E 13.94 PASS
+          #8D8D93 on #000000 6.37 PASS | on #1C1C1E 5.16 PASS | on #2C2C2E 4.23 large
+          #47474A on #000000 2.27 deco | #2A2A2C on #000000 1.47 deco
+   FILLED 17px semibold = WCAG large text, >=3:1. White on: light-blue #007AFF
+          4.02 PASS, dark-blue #0A84FF 3.65 PASS, light-red #FF3B30 3.55 PASS,
+          dark-red #FF453A 3.41 PASS, light-green #34C759 2.22 FAIL, dark-green
+          #30D158 2.06 FAIL. Black on light-gray #8E8E93 6.44 PASS.
+          -> .ap-btn--filled never uses green/yellow. Success uses .ap-btn--tinted.
+   DEVIATION Apple's secondaryLabel is rgba(60,60,67,0.60) = 3.44:1 on white, which
+          fails the 4.5:1 body-text floor, so this file raises it to 0.78 alpha
+          (5.63:1 / 4.99:1). tertiary and quaternary stay under 4.5:1 on purpose:
+          dividers, placeholders and disabled states only, never body copy.
+*/
+
+@layer apple {
+  /* 1. Colors */
+  :root {
+    color-scheme: light dark;
+
+    --ap-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text",
+      "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    --ap-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+    /* label, four levels */
+    --ap-label-primary: #000000;
+    --ap-label-secondary: rgba(60, 60, 67, 0.78);
+    --ap-label-tertiary: rgba(60, 60, 67, 0.3);
+    --ap-label-quaternary: rgba(60, 60, 67, 0.18);
+    --ap-label-inverse: #ffffff;
+    --ap-label-on-tint: #000000;
+
+    /* backgrounds */
+    --ap-system-background: #ffffff;
+    --ap-secondary-background: #f2f2f7;
+    --ap-tertiary-background: #ffffff;
+    --ap-grouped-background: #f2f2f7;
+    --ap-backdrop-scrim: rgba(0, 0, 0, 0.32);
+
+    /* fills */
+    --ap-fill: rgba(120, 120, 128, 0.2);
+    --ap-fill-secondary: rgba(120, 120, 128, 0.16);
+    --ap-fill-tertiary: rgba(118, 118, 128, 0.12);
+    --ap-fill-quaternary: rgba(116, 116, 128, 0.08);
+
+    /* separators */
+    --ap-separator: rgba(60, 60, 67, 0.29);
+    --ap-separator-opaque: #c6c6c8;
+
+    /* system colors, light */
+    --ap-color-blue: #007aff;
+    --ap-color-green: #34c759;
+    --ap-color-red: #ff3b30;
+    --ap-color-orange: #ff9500;
+    --ap-color-yellow: #ffcc00;
+    --ap-color-purple: #af52de;
+    --ap-color-pink: #ff2d55;
+    --ap-color-teal: #30b0c7;
+    --ap-color-cyan: #32ade6;
+    --ap-color-mint: #00c7be;
+    --ap-color-gray: #8e8e93;
+    --ap-color-indigo: #5856d6;
+
+    /* semantic */
+    --ap-color-destructive: var(--ap-color-red);
+    --ap-color-success: var(--ap-color-green);
+    --ap-color-warning: var(--ap-color-orange);
+
+    /* 2. Type scale: size / line-height / tracking / weight per step.
+       caption1 and caption2 are badge-only; body text never drops below 13px
+       (footnote), which holds at a 390px viewport. */
+    --ap-text-large-title-size: 34px;
+    --ap-text-large-title-line: 41px;
+    --ap-text-large-title-tracking: 0.011em;
+    --ap-text-large-title-weight: 700;
+    --ap-text-title1-size: 28px;
+    --ap-text-title1-line: 34px;
+    --ap-text-title1-tracking: 0.007em;
+    --ap-text-title1-weight: 700;
+    --ap-text-title2-size: 22px;
+    --ap-text-title2-line: 28px;
+    --ap-text-title2-tracking: 0.007em;
+    --ap-text-title2-weight: 700;
+    --ap-text-title3-size: 20px;
+    --ap-text-title3-line: 25px;
+    --ap-text-title3-tracking: 0.006em;
+    --ap-text-title3-weight: 600;
+    --ap-text-headline-size: 17px;
+    --ap-text-headline-line: 22px;
+    --ap-text-headline-tracking: -0.024em;
+    --ap-text-headline-weight: 600;
+    --ap-text-body-size: 17px;
+    --ap-text-body-line: 22px;
+    --ap-text-body-tracking: -0.024em;
+    --ap-text-body-weight: 400;
+    --ap-text-callout-size: 16px;
+    --ap-text-callout-line: 21px;
+    --ap-text-callout-tracking: -0.02em;
+    --ap-text-callout-weight: 400;
+    --ap-text-subhead-size: 15px;
+    --ap-text-subhead-line: 20px;
+    --ap-text-subhead-tracking: -0.016em;
+    --ap-text-subhead-weight: 400;
+    --ap-text-footnote-size: 13px;
+    --ap-text-footnote-line: 18px;
+    --ap-text-footnote-tracking: -0.006em;
+    --ap-text-footnote-weight: 400;
+    --ap-text-caption1-size: 12px;
+    --ap-text-caption1-line: 16px;
+    --ap-text-caption1-tracking: 0em;
+    --ap-text-caption1-weight: 400;
+    --ap-text-caption2-size: 11px;
+    --ap-text-caption2-line: 13px;
+    --ap-text-caption2-tracking: 0.006em;
+    --ap-text-caption2-weight: 400;
+
+    /* 3. Spacing, 8pt grid: 4/8/12/16/20/24/32/40/48/64/80/96 px. Indices are
+       labels, not multiples. */
+    --ap-space-1: 4px;
+    --ap-space-2: 8px;
+    --ap-space-3: 12px;
+    --ap-space-4: 16px;
+    --ap-space-5: 20px;
+    --ap-space-6: 24px;
+    --ap-space-7: 32px;
+    --ap-space-8: 40px;
+    --ap-space-9: 48px;
+    --ap-space-10: 64px;
+    --ap-space-11: 80px;
+    --ap-space-12: 96px;
+
+    /* 4. Radii */
+    --ap-radius-xs: 4px;
+    --ap-radius-sm: 6px;
+    --ap-radius-md: 8px;
+    --ap-radius-lg: 10px;
+    --ap-radius-xl: 12px;
+    --ap-radius-2xl: 16px;
+    --ap-radius-3xl: 20px;
+    --ap-radius-pill: 999px;
+
+    /* Concentric card radii: a 20px outer card pairs with 14px inner content;
+       a 16px outer card pairs with 12px or 18px, so an inner radius is never
+       equal to its container radius (that reads as visibly misaligned). */
+    --ap-radius-card: 20px;
+    --ap-radius-card-inner: 14px;
+    --ap-radius-card-wide: 18px;
+
+    /* 5. Shadows, light only. Dark mode conveys depth with hairlines, see
+       apple-dark.css. */
+    --ap-shadow-1: 0 0.5px 1px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06);
+    --ap-shadow-2: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 8px rgba(0, 0, 0, 0.07);
+    --ap-shadow-3: 0 2px 4px rgba(0, 0, 0, 0.06), 0 8px 20px rgba(0, 0, 0, 0.1);
+    --ap-shadow-4: 0 4px 8px rgba(0, 0, 0, 0.07), 0 16px 40px rgba(0, 0, 0, 0.16);
+    --ap-shadow-sheet: 0 -2px 12px rgba(0, 0, 0, 0.1), 0 -16px 48px rgba(0, 0, 0, 0.14);
+    --ap-shadow-none: 0 0 0 0 rgba(0, 0, 0, 0);
+
+    /* 6. Materials: blur radius and matching background rgba come in pairs.
+       Thicker material means more blur and more opacity. */
+    --ap-material-thin: 12px;
+    --ap-material-regular: 20px;
+    --ap-material-thick: 30px;
+    --ap-material-thin-bg: rgba(255, 255, 255, 0.55);
+    --ap-material-regular-bg: rgba(255, 255, 255, 0.72);
+    --ap-material-thick-bg: rgba(255, 255, 255, 0.86);
+    --ap-material-saturate: 180%;
+
+    /* 7. Motion. Springs are cubic-bezier approximations: CSS cannot express
+       real spring overshoot, so the snappy curve keeps a little exit speed. */
+    --ap-ease-standard: cubic-bezier(0.32, 0.72, 0, 1);
+    --ap-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ap-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --ap-spring-snappy: cubic-bezier(0.22, 1.4, 0.36, 1);
+    --ap-spring-gentle: cubic-bezier(0.34, 1.18, 0.64, 1);
+    --ap-dur-1: 100ms;
+    --ap-dur-2: 160ms;
+    --ap-dur-3: 200ms;
+    --ap-dur-4: 260ms;
+    --ap-dur-5: 320ms;
+    --ap-dur-6: 400ms;
+
+    /* 8. Accessibility and hit targets */
+    --ap-touch-target: 44px;
+    --ap-focus-ring: #007aff;
+    --ap-focus-ring-width: 2px;
+    --ap-focus-ring-offset: 2px;
+
+    /* Composite tokens reused by several components. */
+    --ap-hairline-size: 0.5px;
+    --ap-btn-height: var(--ap-touch-target);
+    --ap-btn-height-sm: 34px;
+    --ap-btn-height-lg: 52px;
+  }
+
+  /* 9. Base reset, scoped to .ap-root so it never touches the rest of the page */
+  .ap-root,
+  .ap-root *,
+  .ap-root *::before,
+  .ap-root *::after {
+    box-sizing: border-box;
+  }
+
+  .ap-root {
+    font-family: var(--ap-font-sans);
+    font-size: var(--ap-text-body-size);
+    line-height: var(--ap-text-body-line);
+    letter-spacing: var(--ap-text-body-tracking);
+    font-weight: var(--ap-text-body-weight);
+    color: var(--ap-label-primary);
+    background-color: var(--ap-system-background);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 10. Buttons */
+  .ap-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ap-space-2);
+    min-height: var(--ap-btn-height);
+    padding: 0 var(--ap-space-5);
+    border: 0;
+    border-radius: var(--ap-radius-xl);
+    font-family: inherit;
+    font-size: var(--ap-text-body-size);
+    line-height: var(--ap-text-body-line);
+    letter-spacing: var(--ap-text-body-tracking);
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    text-decoration: none;
+    white-space: nowrap;
+    vertical-align: middle;
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: var(--ap-color-blue);
+    color: var(--ap-label-inverse);
+    transform: scale(1);
+    transition-property: transform, background-color, box-shadow, opacity, color;
+    transition-duration: var(--ap-dur-2);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-btn:active {
+    transform: scale(0.97);
+    transition-duration: var(--ap-dur-1);
+  }
+
+  .ap-btn:disabled,
+  .ap-btn[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: scale(1);
+  }
+
+  .ap-btn--filled {
+    background-color: var(--ap-color-blue);
+    color: var(--ap-label-inverse);
+    box-shadow: var(--ap-shadow-1);
+  }
+
+  /* Tinted: a 12%-alpha tint of the hue as background, full-strength hue as
+     text. This is the only safe success rendering, because a solid green fill
+     with white text measures below 3:1 in both themes. Written as an explicit
+     rgba rather than color-mix so the browser floor stays at the @layer
+     baseline (Chrome 99 / Safari 15.4 / Firefox 97). */
+  .ap-btn--tinted {
+    background-color: rgba(0, 122, 255, 0.12);
+    color: var(--ap-color-blue);
+    box-shadow: none;
+  }
+
+  .ap-btn--gray {
+    background-color: var(--ap-fill);
+    color: var(--ap-label-primary);
+    box-shadow: none;
+  }
+
+  .ap-btn--plain {
+    background-color: transparent;
+    color: var(--ap-color-blue);
+    padding: 0 var(--ap-space-2);
+    box-shadow: none;
+  }
+
+  .ap-btn--destructive {
+    background-color: var(--ap-color-destructive);
+    color: var(--ap-label-inverse);
+  }
+
+  .ap-btn--sm {
+    min-height: var(--ap-btn-height-sm);
+    padding: 0 var(--ap-space-4);
+    font-size: var(--ap-text-subhead-size);
+    line-height: var(--ap-text-subhead-line);
+    letter-spacing: var(--ap-text-subhead-tracking);
+    border-radius: var(--ap-radius-lg);
+  }
+
+  .ap-btn--lg {
+    min-height: var(--ap-btn-height-lg);
+    padding: 0 var(--ap-space-6);
+    font-size: var(--ap-text-headline-size);
+    line-height: var(--ap-text-headline-line);
+    letter-spacing: var(--ap-text-headline-tracking);
+    border-radius: var(--ap-radius-2xl);
+  }
+
+  .ap-btn--block {
+    display: flex;
+    width: 100%;
+  }
+
+  .ap-btn:focus-visible {
+    outline: var(--ap-focus-ring-width) solid var(--ap-focus-ring);
+    outline-offset: var(--ap-focus-ring-offset);
+  }
+
+  /* 11. Cards */
+  .ap-card {
+    display: block;
+    padding: var(--ap-space-4);
+    background-color: var(--ap-secondary-background);
+    border-radius: var(--ap-radius-card);
+    box-shadow: var(--ap-shadow-1);
+    transform: scale(1);
+    transition-property: transform, box-shadow;
+    transition-duration: var(--ap-dur-2);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  /* Grouped card: sits on the system background and is defined by a hairline,
+     not by a shadow, so stacked cards do not produce a shadow pile-up. */
+  .ap-card--grouped {
+    background-color: var(--ap-system-background);
+    box-shadow: none;
+    border-radius: var(--ap-radius-card-inner);
+    border: var(--ap-hairline-size) solid var(--ap-separator);
+  }
+
+  .ap-card--plain {
+    background-color: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .ap-card--interactive {
+    color: inherit;
+    cursor: pointer;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ap-card--interactive:active {
+    transform: scale(0.985);
+  }
+
+  .ap-card--interactive:focus-visible {
+    outline: var(--ap-focus-ring-width) solid var(--ap-focus-ring);
+    outline-offset: var(--ap-focus-ring-offset);
+  }
+
+  .ap-card__title {
+    margin: 0 0 var(--ap-space-1);
+    color: var(--ap-label-primary);
+    font-size: var(--ap-text-headline-size);
+    line-height: var(--ap-text-headline-line);
+    letter-spacing: var(--ap-text-headline-tracking);
+    font-weight: var(--ap-text-headline-weight);
+  }
+
+  .ap-card__body {
+    margin: 0;
+    color: var(--ap-label-secondary);
+    font-size: var(--ap-text-subhead-size);
+    line-height: var(--ap-text-subhead-line);
+    letter-spacing: var(--ap-text-subhead-tracking);
+    font-weight: var(--ap-text-subhead-weight);
+  }
+
+  /* 12. Lists. Separators are pseudo-elements inset from the start edge, so a
+     full-bleed divider never cuts through the icon slot. */
+  .ap-list {
+    display: block;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ap-list-group {
+    display: block;
+    margin: 0 0 var(--ap-space-6);
+    background-color: var(--ap-grouped-background);
+  }
+
+  .ap-list-group__header {
+    padding: var(--ap-space-2) var(--ap-space-4) var(--ap-space-1);
+    color: var(--ap-label-secondary);
+    font-size: var(--ap-text-footnote-size);
+    line-height: var(--ap-text-footnote-line);
+    letter-spacing: var(--ap-text-footnote-tracking);
+    font-weight: var(--ap-text-footnote-weight);
+    text-transform: uppercase;
+  }
+
+  .ap-list-group__footer {
+    padding: var(--ap-space-1) var(--ap-space-4) var(--ap-space-4);
+    color: var(--ap-label-secondary);
+    font-size: var(--ap-text-footnote-size);
+    line-height: var(--ap-text-footnote-line);
+    letter-spacing: var(--ap-text-footnote-tracking);
+    font-weight: var(--ap-text-footnote-weight);
+  }
+
+  .ap-list-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--ap-space-3);
+    min-height: var(--ap-touch-target);
+    padding: var(--ap-space-2) var(--ap-space-4);
+    background-color: var(--ap-system-background);
+    color: var(--ap-label-primary);
+    font-size: var(--ap-text-body-size);
+    line-height: var(--ap-text-body-line);
+    letter-spacing: var(--ap-text-body-tracking);
+    font-weight: var(--ap-text-body-weight);
+    text-decoration: none;
+    transition-property: background-color;
+    transition-duration: var(--ap-dur-1);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-list-row + .ap-list-row::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--ap-space-4);
+    inset-inline-end: 0;
+    height: var(--ap-hairline-size);
+    background-color: var(--ap-separator);
+    pointer-events: none;
+  }
+
+  .ap-list-row--with-icon + .ap-list-row::before {
+    inset-inline-start: calc(var(--ap-space-4) + 28px + var(--ap-space-3));
+  }
+
+  .ap-list-row--tappable {
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ap-list-row--tappable:active {
+    background-color: var(--ap-fill);
+    transition-duration: 0ms;
+  }
+
+  .ap-list-row--tappable:focus-visible {
+    outline: var(--ap-focus-ring-width) solid var(--ap-focus-ring);
+    outline-offset: calc(var(--ap-focus-ring-offset) * -1);
+    z-index: 1;
+  }
+
+  .ap-list-row__icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--ap-radius-sm);
+    background-color: var(--ap-fill-tertiary);
+    color: var(--ap-label-primary);
+    font-size: var(--ap-text-subhead-size);
+    line-height: 1;
+  }
+
+  .ap-list-row__content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .ap-list-row__title {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ap-label-primary);
+    font-size: var(--ap-text-body-size);
+    line-height: var(--ap-text-body-line);
+    letter-spacing: var(--ap-text-body-tracking);
+    font-weight: var(--ap-text-body-weight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ap-list-row__subtitle {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ap-label-secondary);
+    font-size: var(--ap-text-footnote-size);
+    line-height: var(--ap-text-footnote-line);
+    letter-spacing: var(--ap-text-footnote-tracking);
+    font-weight: var(--ap-text-footnote-weight);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ap-list-row__value {
+    flex: 0 0 auto;
+    color: var(--ap-label-secondary);
+    font-size: var(--ap-text-body-size);
+    line-height: var(--ap-text-body-line);
+    letter-spacing: var(--ap-text-body-tracking);
+    font-weight: var(--ap-text-body-weight);
+  }
+
+  /* Chevron drawn from two borders, so no icon font or SVG asset is needed. */
+  .ap-list-row__chevron,
+  .ap-list-row--chevron::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    margin-inline-start: var(--ap-space-1);
+    border-block-start: 2px solid var(--ap-label-tertiary);
+    border-inline-end: 2px solid var(--ap-label-tertiary);
+    border-start-start-radius: 1px;
+    transform: rotate(45deg);
+  }
+
+  /* 13. Inputs */
+  .ap-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--ap-space-2);
+    min-height: var(--ap-touch-target);
+    padding: 0 var(--ap-space-3);
+    border: var(--ap-hairline-size) solid transparent;
+    border-radius: var(--ap-radius-lg);
+    background-color: var(--ap-fill-quaternary);
+    transition-property: border-color, background-color, box-shadow;
+    transition-duration: var(--ap-dur-2);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-input-wrap:focus-within {
+    border-color: var(--ap-color-blue);
+    background-color: var(--ap-system-background);
+  }
+
+  .ap-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: var(--ap-touch-target);
+    padding: 0;
+    border: 0;
+    border-radius: var(--ap-radius-md);
+    background-color: transparent;
+    color: var(--ap-label-primary);
+    font-family: inherit;
+    font-size: var(--ap-text-body-size);
+    line-height: var(--ap-text-body-line);
+    letter-spacing: var(--ap-text-body-tracking);
+    font-weight: var(--ap-text-body-weight);
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .ap-input::placeholder {
+    color: var(--ap-label-secondary);
+    opacity: 1;
+  }
+
+  .ap-input:focus {
+    outline: none;
+  }
+
+  /* The wrapper already shows focus via :focus-within; the ring on the field
+     itself keeps focus visible when .ap-input is used without a wrapper. */
+  .ap-input:focus-visible {
+    outline: var(--ap-focus-ring-width) solid var(--ap-focus-ring);
+    outline-offset: var(--ap-focus-ring-offset);
+  }
+
+  .ap-input:disabled {
+    color: var(--ap-label-tertiary);
+    cursor: not-allowed;
+  }
+
+  .ap-input--bordered {
+    padding: 0 var(--ap-space-3);
+    border: var(--ap-hairline-size) solid var(--ap-separator);
+    border-radius: var(--ap-radius-lg);
+    background-color: var(--ap-system-background);
+  }
+
+  /* 14. Switch: a real checkbox with appearance:none. State lives in the DOM,
+     so :checked / :disabled / :focus-visible need no class swap from JS. */
+  .ap-switch {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    width: 51px;
+    height: 31px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ap-radius-pill);
+    background-color: var(--ap-fill);
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    transition-property: background-color;
+    transition-duration: var(--ap-dur-4);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-switch::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18), 0 0.5px 1px rgba(0, 0, 0, 0.1);
+    transform: translate3d(0, 0, 0);
+    transition-property: transform;
+    transition-duration: var(--ap-dur-4);
+    transition-timing-function: var(--ap-ease-standard);
+    will-change: transform;
+  }
+
+  .ap-switch:checked {
+    background-color: var(--ap-color-success);
+  }
+
+  .ap-switch:checked::before {
+    transform: translate3d(20px, 0, 0);
+  }
+
+  .ap-switch:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .ap-switch:focus-visible {
+    outline: var(--ap-focus-ring-width) solid var(--ap-focus-ring);
+    outline-offset: var(--ap-focus-ring-offset);
+  }
+
+  /* Pads the 51x31 switch to a 44px-tall hit area without resizing it. */
+  .ap-switch-hit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: var(--ap-touch-target);
+    min-height: var(--ap-touch-target);
+    padding: 0;
+  }
+
+  /* 15. Segmented control: grey trough, selected item raised on white with a
+     level-1 shadow. */
+  .ap-segmented {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--ap-radius-md);
+    background-color: var(--ap-fill-tertiary);
+  }
+
+  .ap-segmented__item {
+    flex: 1 1 0;
+    min-height: 32px;
+    padding: 0 var(--ap-space-3);
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--ap-radius-sm);
+    background-color: transparent;
+    color: var(--ap-label-primary);
+    font-family: inherit;
+    font-size: var(--ap-text-subhead-size);
+    line-height: var(--ap-text-subhead-line);
+    letter-spacing: var(--ap-text-subhead-tracking);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    transition-property: background-color, box-shadow, color;
+    transition-duration: var(--ap-dur-2);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-segmented__item[aria-selected="true"],
+  .ap-segmented__item.is-selected {
+    background-color: var(--ap-system-background);
+    box-shadow: var(--ap-shadow-1);
+    font-weight: 600;
+  }
+
+  .ap-segmented__item:active {
+    background-color: var(--ap-fill-secondary);
+  }
+
+  .ap-segmented__item[aria-selected="true"]:active {
+    background-color: var(--ap-system-background);
+  }
+
+  .ap-segmented__item:focus-visible {
+    outline: var(--ap-focus-ring-width) solid var(--ap-focus-ring);
+    outline-offset: var(--ap-focus-ring-offset);
+  }
+
+  /* 16. Nav bar: material blur plus a bottom hairline. JS adds .is-scrolled
+     past a scroll threshold; without JS the material alone still reads. */
+  .ap-navbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: var(--ap-space-2);
+    min-height: 52px;
+    padding: var(--ap-space-1) var(--ap-space-4);
+    border-block-end: var(--ap-hairline-size) solid transparent;
+    background-color: var(--ap-material-regular-bg);
+    -webkit-backdrop-filter: blur(var(--ap-material-regular)) saturate(var(--ap-material-saturate));
+    backdrop-filter: blur(var(--ap-material-regular)) saturate(var(--ap-material-saturate));
+    transition-property: border-color, box-shadow, background-color;
+    transition-duration: var(--ap-dur-3);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-navbar.is-scrolled {
+    border-block-end-color: var(--ap-separator);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02);
+  }
+
+  .ap-navbar__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--ap-label-primary);
+    font-size: var(--ap-text-headline-size);
+    line-height: var(--ap-text-headline-line);
+    letter-spacing: var(--ap-text-headline-tracking);
+    font-weight: var(--ap-text-headline-weight);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ap-navbar__leading,
+  .ap-navbar__trailing {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--ap-space-1);
+    min-width: var(--ap-touch-target);
+  }
+
+  .ap-navbar__trailing {
+    justify-content: flex-end;
+  }
+
+  .ap-navbar--large {
+    flex-wrap: wrap;
+    align-items: flex-end;
+    min-height: 96px;
+    padding-block-end: var(--ap-space-2);
+  }
+
+  .ap-navbar--large .ap-navbar__title {
+    flex: 1 0 100%;
+    order: 3;
+    font-size: var(--ap-text-large-title-size);
+    line-height: var(--ap-text-large-title-line);
+    letter-spacing: var(--ap-text-large-title-tracking);
+    font-weight: var(--ap-text-large-title-weight);
+    text-align: start;
+  }
+
+  /* 17. Sheet. Resting state sits one translate3d below the viewport; only
+     .is-open brings it home. Detent snapping: JS writes --ap-sheet-y. */
+  .ap-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background-color: var(--ap-backdrop-scrim);
+    opacity: 0;
+    -webkit-backdrop-filter: blur(0px);
+    backdrop-filter: blur(0px);
+    transition-property: opacity, backdrop-filter;
+    transition-duration: var(--ap-dur-5);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-sheet-backdrop.is-visible {
+    opacity: 1;
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+
+  .ap-sheet {
+    --ap-sheet-y: 100%;
+    position: fixed;
+    inset-block-end: 0;
+    inset-inline: 0;
+    z-index: 101;
+    display: flex;
+    flex-direction: column;
+    max-height: 92vh;
+    max-height: 92dvh;
+    padding: var(--ap-space-2) var(--ap-space-4) var(--ap-space-6);
+    overflow: hidden;
+    border-start-start-radius: var(--ap-radius-card);
+    border-start-end-radius: var(--ap-radius-card);
+    background-color: var(--ap-system-background);
+    box-shadow: var(--ap-shadow-sheet);
+    transform: translate3d(0, var(--ap-sheet-y), 0);
+    transition-property: transform;
+    transition-duration: var(--ap-dur-5);
+    transition-timing-function: var(--ap-ease-standard);
+    touch-action: none;
+    will-change: transform;
+  }
+
+  .ap-sheet.is-dragging {
+    transition-duration: 0ms;
+  }
+
+  .ap-sheet.is-open {
+    --ap-sheet-y: 0%;
+  }
+
+  .ap-sheet--detent-medium {
+    height: 50vh;
+    height: 50dvh;
+    max-height: 50dvh;
+  }
+
+  .ap-sheet--detent-large {
+    height: 92vh;
+    height: 92dvh;
+    max-height: 92dvh;
+  }
+
+  .ap-sheet__grabber {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 5px;
+    margin: var(--ap-space-1) auto var(--ap-space-3);
+    border-radius: var(--ap-radius-pill);
+    background-color: var(--ap-label-quaternary);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .ap-sheet__grabber:active {
+    cursor: grabbing;
+  }
+
+  .ap-sheet__header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--ap-space-2);
+    padding-block-end: var(--ap-space-3);
+  }
+
+  .ap-sheet__title {
+    flex: 1 1 auto;
+    margin: 0;
+    color: var(--ap-label-primary);
+    font-size: var(--ap-text-headline-size);
+    line-height: var(--ap-text-headline-line);
+    letter-spacing: var(--ap-text-headline-tracking);
+    font-weight: var(--ap-text-headline-weight);
+    text-align: center;
+  }
+
+  .ap-sheet__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+
+  /* 18. Toast */
+  .ap-toast {
+    position: fixed;
+    inset-block-end: var(--ap-space-6);
+    inset-inline: var(--ap-space-4);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    gap: var(--ap-space-3);
+    max-width: 420px;
+    margin-inline: auto;
+    padding: var(--ap-space-3) var(--ap-space-4);
+    border-radius: var(--ap-radius-2xl);
+    background-color: var(--ap-material-thick-bg);
+    -webkit-backdrop-filter: blur(var(--ap-material-thick)) saturate(var(--ap-material-saturate));
+    backdrop-filter: blur(var(--ap-material-thick)) saturate(var(--ap-material-saturate));
+    box-shadow: var(--ap-shadow-3);
+    color: var(--ap-label-primary);
+    font-size: var(--ap-text-subhead-size);
+    line-height: var(--ap-text-subhead-line);
+    letter-spacing: var(--ap-text-subhead-tracking);
+    font-weight: var(--ap-text-subhead-weight);
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+    pointer-events: none;
+    transition-property: opacity, transform;
+    transition-duration: var(--ap-dur-4);
+    transition-timing-function: var(--ap-spring-snappy);
+  }
+
+  .ap-toast.is-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    pointer-events: auto;
+  }
+
+  .ap-toast__message {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .ap-toast__close {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: var(--ap-touch-target);
+    height: var(--ap-touch-target);
+    margin: calc(var(--ap-space-1) * -1) calc(var(--ap-space-2) * -1)
+      calc(var(--ap-space-1) * -1) 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background-color: transparent;
+    color: var(--ap-label-secondary);
+    font-family: inherit;
+    font-size: var(--ap-text-body-size);
+    line-height: 1;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    transition-property: background-color, color;
+    transition-duration: var(--ap-dur-2);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-toast__close:active {
+    background-color: var(--ap-fill);
+  }
+
+  .ap-toast__close:focus-visible {
+    outline: var(--ap-focus-ring-width) solid var(--ap-focus-ring);
+    outline-offset: var(--ap-focus-ring-offset);
+  }
+
+  /* 19. Popover. transform-origin must be set by JS from the trigger's bounding
+     box; the 50% 0% default is only a top-centre fallback. */
+  .ap-popover {
+    position: fixed;
+    z-index: 150;
+    min-width: 200px;
+    max-width: min(320px, calc(100vw - 32px));
+    padding: var(--ap-space-2);
+    border: var(--ap-hairline-size) solid var(--ap-separator);
+    border-radius: var(--ap-radius-card-wide);
+    background-color: var(--ap-material-thick-bg);
+    -webkit-backdrop-filter: blur(var(--ap-material-thick)) saturate(var(--ap-material-saturate));
+    backdrop-filter: blur(var(--ap-material-thick)) saturate(var(--ap-material-saturate));
+    box-shadow: var(--ap-shadow-4);
+    color: var(--ap-label-primary);
+    font-size: var(--ap-text-subhead-size);
+    line-height: var(--ap-text-subhead-line);
+    opacity: 0;
+    transform: scale(0.94);
+    transform-origin: 50% 0%;
+    transition-property: opacity, transform;
+    transition-duration: var(--ap-dur-2);
+    transition-timing-function: var(--ap-ease-out);
+  }
+
+  .ap-popover.is-visible {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  /* Arrow: a rotated square sharing the popover material and border. JS sets
+     --ap-popover-arrow-x so the tip tracks the trigger horizontally. */
+  .ap-popover--arrow::before {
+    content: "";
+    position: absolute;
+    inset-block-start: -7px;
+    inset-inline-start: var(--ap-popover-arrow-x, 50%);
+    width: 12px;
+    height: 12px;
+    margin-inline-start: -6px;
+    border-block-start: var(--ap-hairline-size) solid var(--ap-separator);
+    border-inline-start: var(--ap-hairline-size) solid var(--ap-separator);
+    border-start-start-radius: 2px;
+    background-color: var(--ap-material-thick-bg);
+    transform: rotate(45deg);
+  }
+
+  .ap-popover__item {
+    display: flex;
+    align-items: center;
+    gap: var(--ap-space-2);
+    width: 100%;
+    min-height: var(--ap-touch-target);
+    padding: 0 var(--ap-space-3);
+    border: 0;
+    border-radius: var(--ap-radius-md);
+    background-color: transparent;
+    color: var(--ap-label-primary);
+    font-family: inherit;
+    font-size: var(--ap-text-body-size);
+    line-height: var(--ap-text-body-line);
+    letter-spacing: var(--ap-text-body-tracking);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+    transition-property: background-color;
+    transition-duration: var(--ap-dur-1);
+    transition-timing-function: var(--ap-ease-standard);
+  }
+
+  .ap-popover__item:active {
+    background-color: var(--ap-fill);
+  }
+
+  .ap-popover__item:focus-visible {
+    outline: var(--ap-focus-ring-width) solid var(--ap-focus-ring);
+    outline-offset: var(--ap-focus-ring-offset);
+  }
+
+  .ap-popover__item--destructive {
+    color: var(--ap-color-destructive);
+  }
+
+  /* 20. Utilities */
+  .ap-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ap-space-4);
+  }
+
+  .ap-stack--tight {
+    gap: var(--ap-space-2);
+  }
+
+  .ap-stack--loose {
+    gap: var(--ap-space-6);
+  }
+
+  .ap-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--ap-space-3);
+  }
+
+  .ap-row--between {
+    justify-content: space-between;
+  }
+
+  .ap-row--wrap {
+    flex-wrap: wrap;
+  }
+
+  .ap-spacer {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Type utilities carry all four properties so an inherited weight or
+     tracking cannot leak in from the host page. */
+  .ap-text-large-title {
+    font-size: var(--ap-text-large-title-size);
+    line-height: var(--ap-text-large-title-line);
+    letter-spacing: var(--ap-text-large-title-tracking);
+    font-weight: var(--ap-text-large-title-weight);
+  }
+
+  .ap-text-title1 {
+    font-size: var(--ap-text-title1-size);
+    line-height: var(--ap-text-title1-line);
+    letter-spacing: var(--ap-text-title1-tracking);
+    font-weight: var(--ap-text-title1-weight);
+  }
+
+  .ap-text-title2 {
+    font-size: var(--ap-text-title2-size);
+    line-height: var(--ap-text-title2-line);
+    letter-spacing: var(--ap-text-title2-tracking);
+    font-weight: var(--ap-text-title2-weight);
+  }
+
+  .ap-text-title3 {
+    font-size: var(--ap-text-title3-size);
+    line-height: var(--ap-text-title3-line);
+    letter-spacing: var(--ap-text-title3-tracking);
+    font-weight: var(--ap-text-title3-weight);
+  }
+
+  .ap-text-headline {
+    font-size: var(--ap-text-headline-size);
+    line-height: var(--ap-text-headline-line);
+    letter-spacing: var(--ap-text-headline-tracking);
+    font-weight: var(--ap-text-headline-weight);
+  }
+
+  .ap-text-body {
+    font-size: var(--ap-text-body-size);
+    line-height: var(--ap-text-body-line);
+    letter-spacing: var(--ap-text-body-tracking);
+    font-weight: var(--ap-text-body-weight);
+  }
+
+  .ap-text-callout {
+    font-size: var(--ap-text-callout-size);
+    line-height: var(--ap-text-callout-line);
+    letter-spacing: var(--ap-text-callout-tracking);
+    font-weight: var(--ap-text-callout-weight);
+  }
+
+  .ap-text-subhead {
+    font-size: var(--ap-text-subhead-size);
+    line-height: var(--ap-text-subhead-line);
+    letter-spacing: var(--ap-text-subhead-tracking);
+    font-weight: var(--ap-text-subhead-weight);
+  }
+
+  .ap-text-footnote {
+    font-size: var(--ap-text-footnote-size);
+    line-height: var(--ap-text-footnote-line);
+    letter-spacing: var(--ap-text-footnote-tracking);
+    font-weight: var(--ap-text-footnote-weight);
+  }
+
+  .ap-text-caption1 {
+    font-size: var(--ap-text-caption1-size);
+    line-height: var(--ap-text-caption1-line);
+    letter-spacing: var(--ap-text-caption1-tracking);
+    font-weight: var(--ap-text-caption1-weight);
+  }
+
+  .ap-text-caption2 {
+    font-size: var(--ap-text-caption2-size);
+    line-height: var(--ap-text-caption2-line);
+    letter-spacing: var(--ap-text-caption2-tracking);
+    font-weight: var(--ap-text-caption2-weight);
+  }
+
+  .ap-text-secondary {
+    color: var(--ap-label-secondary);
+  }
+
+  .ap-text-tertiary {
+    color: var(--ap-label-tertiary);
+  }
+
+  .ap-text-destructive {
+    color: var(--ap-color-destructive);
+  }
+
+  .ap-text-success {
+    color: var(--ap-color-success);
+  }
+
+  .ap-text-mono {
+    font-family: var(--ap-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ap-truncate {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Hairline: 0.5px rounds correctly on @2x and @3x, and is floored to 1px on
+     standard-DPI displays via the min-height guard. */
+  .ap-hairline::after {
+    content: "";
+    display: block;
+    height: var(--ap-hairline-size);
+    min-height: 1px;
+    background-color: var(--ap-separator);
+  }
+
+  .ap-hairline--vertical::after {
+    display: inline-block;
+    width: var(--ap-hairline-size);
+    min-width: 1px;
+    height: 100%;
+  }
+
+  .ap-hairline--opaque::after {
+    background-color: var(--ap-separator-opaque);
+  }
+
+  .ap-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* 21. Reduced motion. HIG requires honouring "Reduce motion": durations
+     collapse to 0.01ms and transform-based movement is cancelled. */
+  @media (prefers-reduced-motion: reduce) {
+    .ap-root,
+    .ap-root *,
+    .ap-root *::before,
+    .ap-root *::after,
+    .ap-btn,
+    .ap-card,
+    .ap-list-row,
+    .ap-input-wrap,
+    .ap-input,
+    .ap-switch,
+    .ap-switch::before,
+    .ap-segmented__item,
+    .ap-navbar,
+    .ap-sheet-backdrop,
+    .ap-sheet,
+    .ap-toast,
+    .ap-toast__close,
+    .ap-popover,
+    .ap-popover__item {
+      animation-duration: 0.01ms;
+      animation-iteration-count: 1;
+      scroll-behavior: auto;
+      transition-duration: 0.01ms;
+    }
+
+    .ap-btn,
+    .ap-btn:active,
+    .ap-card,
+    .ap-card--interactive:active,
+    .ap-toast,
+    .ap-popover {
+      transform: none;
+      transition-property: none;
+    }
+
+    .ap-sheet {
+      transform: translate3d(0, 100%, 0);
+      transition-property: none;
+    }
+
+    .ap-sheet.is-open {
+      transform: translate3d(0, 0, 0);
+    }
+
+    /* The switch thumb is positional, not decorative: keep its end state. */
+    .ap-switch::before {
+      transition-property: none;
+    }
+
+    .ap-switch:checked::before {
+      transform: translate3d(20px, 0, 0);
+    }
+
+    .ap-toast {
+      opacity: 1;
+      transform: none;
+    }
+
+    .ap-toast:not(.is-visible) {
+      opacity: 0;
+    }
+
+    .ap-popover {
+      transform: none;
+    }
+  }
+}

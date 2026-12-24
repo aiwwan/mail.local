@@ -1,0 +1,309 @@
+@charset "UTF-8";
+/*
+ apple-dark.css -- apple-ui design system, layer 2 of 2
+ =============================================================================
+ COMPANION to apple.css. Must be loaded after it.
+ Redefines only theme-dependent --ap-* tokens (colour, shadow, material).
+ Type scale, spacing, radii and motion are never repeated here: one source.
+
+ RESOLUTION ORDER, highest priority first
+   1. [data-theme="dark"]  -- always dark
+   2. [data-theme="light"] -- always light. The auto-follow block below is
+      written as :root:not([data-theme="light"]), so it can never override it.
+   3. No data-theme attribute -- follow prefers-color-scheme.
+ Both dark blocks declare identical values. They are duplicated rather than
+ merged because a media query cannot be nested inside a selector list, and
+ identical values guarantee the two paths cannot drift apart.
+
+ DEPTH IN DARK MODE
+ Apple does not stack shadows for depth on dark backgrounds; it raises the
+ surface brightness and adds a low-opacity hairline. So every box-shadow here
+ becomes an inset hairline plus a much weaker outer blur (opacity 0.36-0.5).
+ Plain black shadows on pure black read as dirty smudge, not elevation.
+
+ CONTRAST (WCAG 2.1; label rgba flattened onto #000000)
+   label-primary    #FFFFFF on systemBackground    #000000 .... 21.00:1 PASS
+   label-primary    #FFFFFF on secondaryBackground #1C1C1E .... 17.02:1 PASS
+   label-primary    #FFFFFF on tertiaryBackground  #2C2C2E .... 13.94:1 PASS
+   label-secondary  #8D8D93 on systemBackground    #000000 ..... 6.37:1 PASS
+   label-secondary  #8D8D93 on secondaryBackground #1C1C1E ..... 5.16:1 PASS
+   label-secondary  #8D8D93 on tertiaryBackground  #2C2C2E ..... 4.23:1 large
+   label-tertiary   #47474A on systemBackground    #000000 ..... 2.27:1 deco
+   label-quaternary #2A2A2C on systemBackground    #000000 ..... 1.47:1 deco
+   #FFFFFF on filled blue  #0A84FF ............................ 3.65:1 PASS
+   #FFFFFF on filled red   #FF453A ............................ 3.41:1 PASS
+   #FFFFFF on filled green #30D158 ............................ 2.06:1 FAIL
+     -> same rule as light: a success state uses the --tinted variant, never a
+        solid green fill with white text.
+   label-secondary keeps Apple's original 0.60 alpha here because on black it
+   already reaches 6.37:1. The light theme raises it to 0.78 for the same
+   reason (see apple.css); the asymmetry is intentional -- lighting it further
+   here would make secondary text compete with primary.
+
+ COMPATIBILITY            same as apple.css: @layer needs Chrome/Edge 99+,
+                          Safari 15.4+, Firefox 97+.
+ DOWNGRADE                delete the line `@layer apple {` and the final `}`.
+ PRIORITY MODIFIERS       none used anywhere in this file.
+*/
+
+@layer apple {
+  /* ---------------------------------------------------------------------------
+     1. Explicit dark theme
+     ------------------------------------------------------------------------- */
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    /* label, four levels */
+    --ap-label-primary: #ffffff;
+    --ap-label-secondary: rgba(235, 235, 245, 0.6);
+    --ap-label-tertiary: rgba(235, 235, 245, 0.3);
+    --ap-label-quaternary: rgba(235, 235, 245, 0.18);
+    --ap-label-inverse: #ffffff;
+    --ap-label-on-tint: #ffffff;
+
+    /* backgrounds: pure black base plus two raised levels. Elevation is
+       brightness, never shadow. */
+    --ap-system-background: #000000;
+    --ap-secondary-background: #1c1c1e;
+    --ap-tertiary-background: #2c2c2e;
+    --ap-grouped-background: #000000;
+    --ap-backdrop-scrim: rgba(0, 0, 0, 0.56);
+
+    /* fills: white at low alpha over black */
+    --ap-fill: rgba(120, 120, 128, 0.36);
+    --ap-fill-secondary: rgba(120, 120, 128, 0.32);
+    --ap-fill-tertiary: rgba(118, 118, 128, 0.24);
+    --ap-fill-quaternary: rgba(118, 118, 128, 0.18);
+
+    /* separators need more alpha than in light, otherwise they vanish on
+       #1C1C1E */
+    --ap-separator: rgba(84, 84, 88, 0.6);
+    --ap-separator-opaque: #38383a;
+
+    /* system colors, dark */
+    --ap-color-blue: #0a84ff;
+    --ap-color-green: #30d158;
+    --ap-color-red: #ff453a;
+    --ap-color-orange: #ff9f0a;
+    --ap-color-yellow: #ffd60a;
+    --ap-color-purple: #bf5af2;
+    --ap-color-pink: #ff375f;
+    --ap-color-teal: #40c8e0;
+    --ap-color-cyan: #64d2ff;
+    --ap-color-mint: #63e6e2;
+    --ap-color-gray: #8e8e93;
+    --ap-color-indigo: #5e5ce6;
+
+    /* semantic */
+    --ap-color-destructive: var(--ap-color-red);
+    --ap-color-success: var(--ap-color-green);
+    --ap-color-warning: var(--ap-color-orange);
+
+    /* shadows: inset hairline carries the level, outer blur stays very weak */
+    --ap-shadow-1: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+    --ap-shadow-2: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
+      0 1px 4px rgba(0, 0, 0, 0.36);
+    --ap-shadow-3: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+      0 4px 14px rgba(0, 0, 0, 0.44);
+    --ap-shadow-4: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+      0 10px 32px rgba(0, 0, 0, 0.5);
+    --ap-shadow-sheet: inset 0 0.5px 0 rgba(255, 255, 255, 0.12),
+      0 -8px 32px rgba(0, 0, 0, 0.5);
+    --ap-shadow-none: 0 0 0 0 rgba(0, 0, 0, 0);
+
+    /* materials: black-based rgba */
+    --ap-material-thin-bg: rgba(28, 28, 30, 0.55);
+    --ap-material-regular-bg: rgba(28, 28, 30, 0.72);
+    --ap-material-thick-bg: rgba(44, 44, 46, 0.86);
+
+    /* focus ring: #007AFF only reaches 2.6:1 on pure black, so it is lifted
+       to #409CFF for a visible focus indicator. */
+    --ap-focus-ring: #409cff;
+  }
+
+  /* Hairlines: --ap-separator sits too close to black for a 0.5px line to
+     register, so standalone hairlines use the opaque separator instead. */
+  [data-theme="dark"] .ap-hairline::after,
+  [data-theme="dark"] .ap-list-row + .ap-list-row::before {
+    background-color: var(--ap-separator-opaque);
+  }
+
+  /* Segmented control: a white raised item blows out on a dark trough, so the
+     selected item becomes a raised grey surface with a hairline instead. */
+  [data-theme="dark"] .ap-segmented {
+    background-color: var(--ap-fill-quaternary);
+  }
+
+  [data-theme="dark"] .ap-segmented__item[aria-selected="true"],
+  [data-theme="dark"] .ap-segmented__item.is-selected {
+    background-color: var(--ap-tertiary-background);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  }
+
+  /* Switch: the off-state track needs a visible grey, so it uses
+     fill-tertiary rather than fill. */
+  [data-theme="dark"] .ap-switch {
+    background-color: var(--ap-fill-tertiary);
+  }
+
+  [data-theme="dark"] .ap-switch:checked {
+    background-color: var(--ap-color-success);
+  }
+
+  /* Gray button: the shared light fill would sit too bright under white
+     label text, so it drops one step. */
+  [data-theme="dark"] .ap-btn--gray {
+    background-color: var(--ap-fill-secondary);
+    color: var(--ap-label-primary);
+  }
+
+  /* Grouped card: a #000 card on a #000 page disappears, so it is raised to
+     the secondary background and outlined with a hairline. */
+  [data-theme="dark"] .ap-card--grouped {
+    background-color: var(--ap-secondary-background);
+    border-color: transparent;
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  }
+
+  /* Scrolled nav bar: the divider has to be the opaque separator to read
+     against a translucent dark material. */
+  [data-theme="dark"] .ap-navbar.is-scrolled {
+    border-block-end-color: var(--ap-separator-opaque);
+    box-shadow: none;
+  }
+
+  /* ---------------------------------------------------------------------------
+     2. Follow the OS, unless light was set explicitly
+     ------------------------------------------------------------------------- */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+
+      --ap-label-primary: #ffffff;
+      --ap-label-secondary: rgba(235, 235, 245, 0.6);
+      --ap-label-tertiary: rgba(235, 235, 245, 0.3);
+      --ap-label-quaternary: rgba(235, 235, 245, 0.18);
+      --ap-label-inverse: #ffffff;
+      --ap-label-on-tint: #ffffff;
+
+      --ap-system-background: #000000;
+      --ap-secondary-background: #1c1c1e;
+      --ap-tertiary-background: #2c2c2e;
+      --ap-grouped-background: #000000;
+      --ap-backdrop-scrim: rgba(0, 0, 0, 0.56);
+
+      --ap-fill: rgba(120, 120, 128, 0.36);
+      --ap-fill-secondary: rgba(120, 120, 128, 0.32);
+      --ap-fill-tertiary: rgba(118, 118, 128, 0.24);
+      --ap-fill-quaternary: rgba(118, 118, 128, 0.18);
+
+      --ap-separator: rgba(84, 84, 88, 0.6);
+      --ap-separator-opaque: #38383a;
+
+      --ap-color-blue: #0a84ff;
+      --ap-color-green: #30d158;
+      --ap-color-red: #ff453a;
+      --ap-color-orange: #ff9f0a;
+      --ap-color-yellow: #ffd60a;
+      --ap-color-purple: #bf5af2;
+      --ap-color-pink: #ff375f;
+      --ap-color-teal: #40c8e0;
+      --ap-color-cyan: #64d2ff;
+      --ap-color-mint: #63e6e2;
+      --ap-color-gray: #8e8e93;
+      --ap-color-indigo: #5e5ce6;
+
+      --ap-color-destructive: var(--ap-color-red);
+      --ap-color-success: var(--ap-color-green);
+      --ap-color-warning: var(--ap-color-orange);
+
+      --ap-shadow-1: inset 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+      --ap-shadow-2: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
+        0 1px 4px rgba(0, 0, 0, 0.36);
+      --ap-shadow-3: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+        0 4px 14px rgba(0, 0, 0, 0.44);
+      --ap-shadow-4: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+        0 10px 32px rgba(0, 0, 0, 0.5);
+      --ap-shadow-sheet: inset 0 0.5px 0 rgba(255, 255, 255, 0.12),
+        0 -8px 32px rgba(0, 0, 0, 0.5);
+      --ap-shadow-none: 0 0 0 0 rgba(0, 0, 0, 0);
+
+      --ap-material-thin-bg: rgba(28, 28, 30, 0.55);
+      --ap-material-regular-bg: rgba(28, 28, 30, 0.72);
+      --ap-material-thick-bg: rgba(44, 44, 46, 0.86);
+
+      --ap-focus-ring: #409cff;
+    }
+
+    /* Component corrections, values identical to the explicit dark block. */
+    :root:not([data-theme="light"]) .ap-hairline::after,
+    :root:not([data-theme="light"]) .ap-list-row + .ap-list-row::before {
+      background-color: var(--ap-separator-opaque);
+    }
+
+    :root:not([data-theme="light"]) .ap-segmented {
+      background-color: var(--ap-fill-quaternary);
+    }
+
+    :root:not([data-theme="light"]) .ap-segmented__item[aria-selected="true"],
+    :root:not([data-theme="light"]) .ap-segmented__item.is-selected {
+      background-color: var(--ap-tertiary-background);
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+    }
+
+    :root:not([data-theme="light"]) .ap-switch {
+      background-color: var(--ap-fill-tertiary);
+    }
+
+    :root:not([data-theme="light"]) .ap-switch:checked {
+      background-color: var(--ap-color-success);
+    }
+
+    :root:not([data-theme="light"]) .ap-btn--gray {
+      background-color: var(--ap-fill-secondary);
+      color: var(--ap-label-primary);
+    }
+
+    :root:not([data-theme="light"]) .ap-card--grouped {
+      background-color: var(--ap-secondary-background);
+      border-color: transparent;
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+    }
+
+    :root:not([data-theme="light"]) .ap-navbar.is-scrolled {
+      border-block-end-color: var(--ap-separator-opaque);
+      box-shadow: none;
+    }
+  }
+
+  /* ---------------------------------------------------------------------------
+     3. Reduced motion. This file adds no transitions of its own, but the
+     component blocks above are the ones a caller would expect to inherit the
+     collapsed durations, so they are restated for both dark paths.
+     ------------------------------------------------------------------------- */
+  @media (prefers-reduced-motion: reduce) {
+    [data-theme="dark"] .ap-btn,
+    [data-theme="dark"] .ap-card,
+    [data-theme="dark"] .ap-list-row,
+    [data-theme="dark"] .ap-switch,
+    [data-theme="dark"] .ap-switch::before,
+    [data-theme="dark"] .ap-segmented__item,
+    [data-theme="dark"] .ap-navbar,
+    [data-theme="dark"] .ap-sheet,
+    [data-theme="dark"] .ap-toast,
+    [data-theme="dark"] .ap-popover,
+    :root:not([data-theme="light"]) .ap-btn,
+    :root:not([data-theme="light"]) .ap-card,
+    :root:not([data-theme="light"]) .ap-list-row,
+    :root:not([data-theme="light"]) .ap-switch,
+    :root:not([data-theme="light"]) .ap-switch::before,
+    :root:not([data-theme="light"]) .ap-segmented__item,
+    :root:not([data-theme="light"]) .ap-navbar,
+    :root:not([data-theme="light"]) .ap-sheet,
+    :root:not([data-theme="light"]) .ap-toast,
+    :root:not([data-theme="light"]) .ap-popover {
+      animation-duration: 0.01ms;
+      transition-duration: 0.01ms;
+    }
+  }
+}
