@@ -212,7 +212,10 @@ func newTestApp(t *testing.T, ex *fakeRunner) *App {
 	if err := os.MkdirAll(data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &App{dataDir: data, port: 8765, procs: map[string]*exec.Cmd{}, cmd: ex}
+	return &App{dataDir: data, port: 8765, procs: map[string]*exec.Cmd{}, cmd: ex,
+		snapFn: func() *snapshot {
+			return &snapshot{byPID: map[int]Proc{}, kids: map[int][]int{}, ports: map[int][]int{}}
+		}}
 }
 
 func waitPID(t *testing.T, f func() int, want int) {

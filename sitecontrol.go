@@ -170,7 +170,7 @@ func (a *App) siteCtl(host string) (*siteCtl, error) {
 		return nil, fmt.Errorf("不是合法的 .local 域名：%s", host)
 	}
 	svcs := a.loadServices()
-	snap := takeSnapshot()
+	snap := a.snapshot()
 	sites := a.siteViews(svcs, snap)
 	mdns := a.mdnsRecords(sites, snap)
 	var site *Site
@@ -239,7 +239,7 @@ func (a *App) stopSiteDomain(c *siteCtl) (string, error) {
 		stopped = true
 	}
 	// 再检查一次：可能 bootout 之后又有残留
-	if r, ok := mdnsRegistrations(takeSnapshot())[c.host]; ok && pidAlive(r.PID) {
+	if r, ok := mdnsRegistrations(a.snapshot())[c.host]; ok && pidAlive(r.PID) {
 		if p, err := os.FindProcess(r.PID); err == nil {
 			p.Signal(syscall.SIGTERM)
 		}

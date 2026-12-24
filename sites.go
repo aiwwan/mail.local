@@ -735,7 +735,7 @@ func (a *App) mdnsRefresh(host string, force bool) (string, error) {
 	if ip == "" {
 		return "", fmt.Errorf("找不到本机局域网 IP")
 	}
-	snap := takeSnapshot()
+	snap := a.snapshot()
 	sites := a.buildSites(snap)
 	var hosts []string
 	seen := map[string]bool{}
@@ -833,7 +833,7 @@ func (a *App) mdnsRefresh(host string, force bool) (string, error) {
 		}
 	}
 	clearResolveCache()
-	regs = mdnsRegistrations(takeSnapshot())
+	regs = mdnsRegistrations(a.snapshot())
 	for _, h := range hosts {
 		if r, ok := regs[h]; ok && r.IP == ip && pidAlive(r.PID) {
 			msgs = append(msgs, h+" 解析："+strings.Join(a.resolveLocal(h, true), "/"))
@@ -848,7 +848,7 @@ func (a *App) mdnsRefresh(host string, force bool) (string, error) {
 func (a *App) mdnsLog(host string) (string, string) {
 	panelLog := filepath.Join(a.logDir(), "mdns.log")
 	if host != "" {
-		snap := takeSnapshot()
+		snap := a.snapshot()
 		if r, ok := mdnsRegistrations(snap)[host]; ok && pidAlive(r.PID) {
 			label := mdnsAgentLabel(snap, r.PID, a.loadedAgents())
 			if label != "" {

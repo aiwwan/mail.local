@@ -70,6 +70,8 @@ type App struct {
 	cmd commandRunner
 	// waitMdnsFn 仅供测试注入：绕过真实进程快照等待 mDNS 注册；nil 时用 waitMdnsReg。
 	waitMdnsFn func(host, ip string, oldPID int, timeout time.Duration) (mdnsReg, bool)
+	// snapFn 仅供测试注入：提供空进程快照，避免测试看到/影响真实进程；nil 时用 takeSnapshot。
+	snapFn func() *snapshot
 
 	mu       sync.Mutex // 配置文件写锁（含 sites.json）
 	procs    map[string]*exec.Cmd
@@ -225,6 +227,14 @@ func takeSnapshot() *snapshot {
 		s.kids[p.PPID] = append(s.kids[p.PPID], p.PID)
 	}
 	return s
+}
+
+// snapshot 返回 App 绑定的进程快照；测试可注入空快照，生产等价于 takeSnapshot。
+func (a *App) snapshot() *snapshot {
+	if a.snapFn != nil {
+		return a.snapFn()
+	}
+	return takeSnapshot()
 }
 
 func (s *snapshot) descendants(pid int) []int {
@@ -698,7 +708,7 @@ func (a *App) findPID(svc Service, snap *snapshot) (int, string) {
 }
 
 func (a *App) startService(svc Service) (string, error) {
-	snap := takeSnapshot()
+	snap := a.snapshot()
 	if pid, _ := a.findPID(svc, snap); pid > 0 {
 		return "已在运行", nil
 	}
@@ -774,7 +784,7 @@ func killTree(snap *snapshot, pid int, sig syscall.Signal) {
 }
 
 func (a *App) stopService(svc Service) (string, error) {
-	snap := takeSnapshot()
+	snap := a.snapshot()
 	pid, how := a.findPID(svc, snap)
 	loaded, _ := a.launchdState(svc)
 	if runtime.GOOS == "darwin" && loaded {
@@ -798,7 +808,7 @@ func (a *App) stopService(svc Service) (string, error) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	if pidAlive(pid) {
-		killTree(takeSnapshot(), pid, syscall.SIGKILL)
+		killTree(a.snapshot(), pid, syscall.SIGKILL)
 	}
 	a.procMu.Lock()
 	delete(a.procs, svc.Name)
@@ -1218,7 +1228,7 @@ func procCwd(pid int) string {
 
 func (a *App) adopt(pid int) (Service, string, error) {
 	svcs := a.loadServices()
-	snap := takeSnapshot()
+	snap := a.snapshot()
 	var cand *Discovered
 	for _, c := range a.discover(svcs, snap, true) {
 		if c.PID == pid {
@@ -1261,7 +1271,7 @@ func (a *App) adopt(pid int) (Service, string, error) {
 
 func (a *App) ignore(pid int) string {
 	svcs := a.loadServices()
-	for _, c := range a.discover(svcs, takeSnapshot(), true) {
+	for _, c := range a.discover(svcs, a.snapshot(), true) {
 		if c.PID == pid {
 			items := a.loadIgnored()
 			sig := signature(c.Command)

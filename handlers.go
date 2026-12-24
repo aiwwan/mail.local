@@ -104,7 +104,7 @@ func (a *App) handleIndex(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 	svcs := a.loadServices()
-	snap := takeSnapshot()
+	snap := a.snapshot()
 	a.histMu.Lock()
 	hist := append([]HistPoint{}, a.history...)
 	a.histMu.Unlock()
@@ -387,7 +387,7 @@ func (a *App) toggleServiceAutostart(svc Service, svcs []Service, idx int, value
 		return http.StatusOK, name + " 已关开机自启（当前运行不受影响）"
 	}
 	msg := name + " 已开开机自启"
-	if pid, _ := a.findPID(svc, takeSnapshot()); pid == 0 {
+	if pid, _ := a.findPID(svc, a.snapshot()); pid == 0 {
 		if m, err := a.startService(svc); err == nil {
 			msg += "，" + m
 		}
@@ -416,7 +416,7 @@ func (a *App) toggleServiceKeepAlive(svc Service, svcs []Service, idx int, value
 		return http.StatusOK, fmt.Sprintf("%s 崩溃自动拉起已%v（下次启动后生效）", name, word)
 	}
 	// 开机自启关闭时 RunAtLoad=false，bootstrap 不会自动拉起，确认进程在跑
-	if pid, _ := a.findPID(svc, takeSnapshot()); pid == 0 {
+	if pid, _ := a.findPID(svc, a.snapshot()); pid == 0 {
 		if m, serr := a.startService(svc); serr == nil {
 			return http.StatusOK, fmt.Sprintf("%s 崩溃自动拉起已%v（已重启生效：%s）", name, word, m)
 		} else {

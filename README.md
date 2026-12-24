@@ -1,4 +1,4 @@
-# Mac mini 本地服务器面板（Go 正式版 v1.8.0）
+# Mac mini 本地服务器面板（Go 正式版 v1.8.2）
 
 单二进制、零第三方依赖。面板只做控制面，每个服务由 macOS 自带的 **launchd** 托管：
 开机（登录）自启、崩溃自动拉起都归系统管，面板自己崩了或升级重启，服务照常跑。
@@ -188,9 +188,11 @@ make rollback  # 秒级回滚到 ~/macmini-panel/macmini-panel.prev（install.sh
 - **可测试的系统边界**：`exec.go` 的 `commandRunner` 收口 launchctl/plutil/dns-sd 等控制命令，
   生产实现就是薄薄一层 `os/exec`，测试注入 `fakeRunner`（临时 `HOME`、状态机模拟 launchd），
   `control_test.go` 覆盖服务启停/重启/重载、域名启停/重启、开机自启、崩溃拉起与 `.panel.bak` 备份，
-  全程不触碰真实 launchd；`handlers_test.go` 覆盖路由/鉴权/契约和关键写接口（含 409 能力拒绝），
+  全程不触碰真实 launchd；进程快照同样可注入（`snapFn`，测试默认空快照，看不到也不会影响真实进程），
+  `snapshot_test.go` 用合成快照覆盖进程树统计、站点/mDNS 组合、自动发现与纳入 LaunchAgent；
+  `handlers_test.go` 覆盖路由/鉴权/契约和关键写接口（含 409 能力拒绝），
   `store_test.go` 覆盖 `schema_version`、旧格式兼容与并发写。
-- **覆盖率**：从 23.4%（控制面函数几乎全 0%）提升到约 66%，`handler`/`startService`/`stopService`/
+- **覆盖率**：从 23.4%（控制面函数几乎全 0%）提升到约 65%，`handler`/`startService`/`stopService`/
   `reloadIfLoaded`/`siteAction`/`setSiteAutostart`/`setSiteKeepAlive` 等均已覆盖。
 - **端到端脚本入库**：原先散落在 `/tmp` 的无头 Chrome 实测脚本收进 `tests/e2e/`（见其 README），
   只在生产环境手工跑；`make check` 不依赖浏览器与真实服务。

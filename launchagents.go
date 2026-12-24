@@ -262,7 +262,7 @@ func (a *App) importLaunchAgent(label string) (Service, string, error) {
 		}
 	}
 	a.invalidateAgents()
-	snap := takeSnapshot()
+	snap := a.snapshot()
 	var ag *LaunchAgent
 	for _, x := range a.launchAgents(svcs, snap) {
 		if x.Label == label {
