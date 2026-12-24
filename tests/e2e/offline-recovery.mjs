@@ -46,7 +46,7 @@ await shot('/tmp/v172-offline.png');
 const errsBefore=events.length;
 await ev(`document.querySelector('.proj[data-proj-id="service:mangago"] [data-proj-log]').click()`);
 await waitFor(async()=>({ok:await ev(`document.getElementById('logDialog').open`)}),5000);
-let ol=await ev(`(()=>{const p=document.getElementById('logPre');return {toast:document.querySelector('.toast')?.textContent||'',title:document.getElementById('logTitle')?.textContent||'',text:p?p.textContent.slice(0,140):''}})()`);
+let ol=await ev(`(()=>{const p=document.getElementById('logPre');return {toast:document.querySelector('#toast-host .toast:last-child')?.textContent||'',title:document.getElementById('logTitle')?.textContent||'',text:p?p.textContent.slice(0,140):''}})()`);
 check('断连时点日志不再静默：有 toast 提示且日志区显示原因', /日志加载失败/.test(ol.toast)&&/断开|127\.0\.0\.1:8765|入口服务/.test(ol.text), JSON.stringify(ol).slice(0,240));
 await shot('/tmp/v172-offline-log.png');
 
