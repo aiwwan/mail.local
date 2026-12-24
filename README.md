@@ -75,35 +75,26 @@ PANEL_HOST=0.0.0.0 PANEL_TOKEN=换成你的密码 ./install.sh
   刷新 / 重新注册 / 日志 / 复制命令都在图标详情中；由 LaunchAgent 托管的注册统一用
   `launchctl kickstart -k` 重启整个作业，避免重复记录；`main.local` 停止域名有二次确认，
   面板自身保持运行（本机 `http://127.0.0.1:8765` 可恢复）。
-## 前端（apple-ui 三档改造）
+## 前端（Atmospheric Glass）
 
-界面按已安装的 `apple-ui` skill 三档口径重做，资源文件随二进制内嵌：
+2026-12-24 起界面换成 Atmospheric Glass 深色玻璃风（深海军蓝画布、青蓝/珊瑚光晕、
+磨砂玻璃侧栏与卡片、白色主按钮），资源随二进制内嵌：
 
-- `web/assets/apple.css` / `apple-dark.css` 原样来自 skill（`--ap-*` token + `.ap-*` 组件），
-  由 Go 以 `/assets/apple.css`、`/assets/apple-dark.css` 提供；`web/index.html` 只写
-  host 层样式与主题引导（仅引用 `--ap-*`，无 `!important`、无硬编码色值）；
-  前端逻辑在 `web/app.js`（`go:embed` 进二进制，由 `/assets/app.js` 提供，`node --check` 入质量门）。
-- 数值只取 token 口径：11 档字号（34/28/22/20/17/16/15/13/12/11）、8pt 栅格间距
-  （4/8/12/16/20/24/32/40/48/64/96）、圆角阶梯、时长 100/160/200/260/320/400ms、
-  主缓动 `cubic-bezier(0.32,0.72,0,1)`、按压 `scale(.97)`、触控目标 44px。
-- 主题：`html[data-theme]` 跟随系统（也读取 `localStorage['ap-theme']`），浅/深两套。
-- 交互（三档）：
-  - **底部 sheet**：新增/编辑服务改用 `.ap-sheet`，支持把手/头部拖拽（8px 容差才捕获、
-    位移 > 40px 或速度 > 0.5px/ms 关闭、`pointercancel` 回弹、body 滚动锁与还原、Esc 关闭）。
-  - **项目卡片**：左（超椭圆图标 + 名称 + 状态）/ 中（开关与操作按钮）/ 右（PID + CPU/内存小圆环仪表盘）；
-    窄屏（≤720px）变为上行「左 + 右」、下行操作区，44px 触控高度，无横向溢出。
-  - **popover**：项目图标打开的详细设置改用 `position: fixed` 气泡，按 `offsetWidth/offsetHeight`
-    定位（不受入场缩放影响）、下方放不下自动翻到上方、8px 视口安全边、`transform-origin`
-    指向触发边，内容超高时内部滚动，外部 `pointerdown` / Esc / 滚动 / resize 关闭并归还焦点。
-  - **stagger 入场**：首屏卡片按 40ms 错位、累计封顶 400ms 淡入上移；后续 3 秒轮询重渲染不再动画。
-  - **断连反馈**：经 `.local` 域名访问时，若入口服务（如 `manga-caddy`，80 端口）被停，面板后端不可达。
-    页面顶部出现粘性提示条说明原因并给「改用 127.0.0.1:8765」入口（已在本机访问时是「刷新重试」），
-    总览与卡片置灰、每 2.5s 自动重试，后端恢复后提示条自动消失；日志按钮请求失败会 toast 并在日志区说明原因，
-    不再静默无反应。停止 80 端口服务前会确认「所有经它转发的网站都会无法访问」。
-  - 其余：折叠区 44px 行、iOS 开关（原生 checkbox）、Toast 单条 2s 自动消失。
-- **总览仪表盘**：`gaugeCard()` 生成 `viewBox 0 0 120 120` 的 SVG 圆环（`r=54`、`pathLength=100`、`stroke-width=9`、圆头端点），轨道 `--ap-fill-tertiary`，弧色用 `--ap-color-blue/green/orange/red/teal/gray`；首屏用双 rAF 触发 400ms `--ap-ease-out` 填充动画（后续轮询不重放、reduced-motion 直接落位）；`role="img"` + `aria-label` 给出完整读数。
-- 后端 `/api/status` 的 `system` 新增 `disk_total_gb`（`diskTotalBytes`，Darwin/Linux 由 `Statfs` 的 `Blocks × Bsize` 计算）。
-- 无控制台错误、主要文字对比度 ≥ 4.5:1（`prefers-reduced-motion` / `-transparency` 已适配）。
+- `web/assets/glass.css` 为当前样式，由 Go 以 `/assets/glass.css` 提供；
+  `web/index.html` 是侧栏 + 总览 + 项目的页面骨架，前端逻辑在 `web/app.js`
+  （`go:embed` 进二进制，由 `/assets/app.js` 提供，`node --check` 入质量门）。
+  旧版 `web/assets/apple.css` / `apple-dark.css` 保留文件与路由兼容，首页不再引用。
+- 总览 4 张圆环仪表（项目运行数/负载/内存/数据盘，阈值变色同前），
+  负载与内存带趋势线，数据来自 `/api/status` 的 `history` 真实采样。
+- 项目卡片：渐变首字母图标（点击开详细设置 popover，内容同前）、状态、
+  CPU/内存计量条、PID/承载进程、开机自启与崩溃拉起开关、启停/重启/日志按钮；
+  顶部搜索与「全部/网站/服务/运行中/已停止」筛选为纯前端过滤。
+- 自动发现（未登记进程、已有 LaunchAgent、已忽略恢复）与仅 IP 直连配置在项目区下方；
+  新增/编辑服务为底部 sheet（拖拽关闭），日志为玻璃弹窗。
+- 断连反馈同前：经 `.local` 域名访问时入口服务被停，顶部出现提示条并给
+  「改用 127.0.0.1:8765」入口，总览与卡片置灰、每 2.5s 自动重试。
+- 无外部 CDN/字体/图片；`prefers-reduced-motion` / `-transparency` 已适配，
+  触控目标 ≥44px，窄屏侧栏收为顶部横栏。
 
 启停语义：
 

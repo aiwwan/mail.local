@@ -1,4 +1,6 @@
 'use strict';
+/* Mac mini 面板前端（Atmospheric Glass 第一版移植，2026-12-24）：
+   视觉为深海军蓝玻璃风，数据全部来自真实 /api/status，操作走原有 API。 */
 const token=new URLSearchParams(location.search).get('token')||'';
 const H=token?{'X-Token':token}:{};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,8 +13,18 @@ let firstPaint=true;
 let lastInteract=0;
 ['pointerdown','keydown','input'].forEach(t=>document.addEventListener(t,()=>{lastInteract=Date.now()},true));
 
+/* 筛选/搜索状态（纯前端，轮询重渲染时保留） */
+let filterKind='all',searchQuery='';
+
 const listEl=document.getElementById('list');
-const logEl=document.getElementById('log');
+const auxEl=document.getElementById('aux');
+
+/* 侧栏时钟 */
+(function(){
+  const el=document.getElementById('clock');
+  const tick=()=>{el.textContent=new Date().toLocaleTimeString('zh-CN',{hour12:false})};
+  tick();setInterval(tick,1000);
+})();
 
 /* ---------- 断连检测（经 .local 域名访问时，Caddy 被停会让面板后端不可达） ---------- */
 let offline=false,offlineTimer=0;
@@ -87,53 +99,46 @@ function projAct(id,action){
   } else siteAct(p.host,action);
 }
 
-/* ---------- Toast（components.md §8）---------- */
+/* ---------- Toast ---------- */
 (function(){
-  const host=document.getElementById('ap-toast-host');
-  const LIFE=2000;
+  const host=document.getElementById('toast-host');
+  const LIFE=2200;
   let current=null,timer=0;
   function remove(){
     if(!current)return;
     clearTimeout(timer);
     const node=current;current=null;
-    node.classList.remove('is-visible');
+    node.classList.remove('show');
     window.setTimeout(()=>node.remove(),260);
   }
   window.toast=function(message){
     remove();
     const node=document.createElement('div');
-    node.className='ap-toast';
+    node.className='toast';
     node.setAttribute('role','status');
+    node.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';
     const msg=document.createElement('span');
-    msg.className='ap-toast__message';
     msg.textContent=String(message??'');
     node.appendChild(msg);
     host.appendChild(node);
     current=node;
-    requestAnimationFrame(()=>node.classList.add('is-visible'));
+    requestAnimationFrame(()=>node.classList.add('show'));
     timer=window.setTimeout(remove,LIFE);
   };
 })();
 
-/* ---------- 导航栏滚动态 ---------- */
-const navbar=document.getElementById('navbar');
-function onScroll(){
-  const y=window.scrollY;
-  if(y>8)navbar.classList.add('is-scrolled');
-  else if(y<2)navbar.classList.remove('is-scrolled');
-}
-window.addEventListener('scroll',onScroll,{passive:true});
-onScroll();
-
-/* ---------- 日志 ---------- */
+/* ---------- 日志弹窗 ---------- */
+const logDialog=document.getElementById('logDialog');
 function renderLog(title,sub,text){
-  logEl.innerHTML='<section class="section" aria-label="日志"><div class="log-head"><div><h2 class="log-title">'+esc(title)+'</h2>'+
-    (sub?'<div class="ap-text-footnote ap-text-secondary">'+esc(sub)+'</div>':'')+
-    '</div><button type="button" class="ap-btn ap-btn--gray ap-btn--sm" data-close-log>关闭</button></div><pre class="log-pre"></pre></section>';
-  logEl.querySelector('pre').textContent=text||'（暂无日志）';
-  logEl.scrollIntoView(reduceMotion.matches?{block:'nearest'}:{behavior:'smooth',block:'nearest'});
+  document.getElementById('logTitle').textContent=title;
+  document.getElementById('logSub').textContent=sub||'';
+  const pre=document.getElementById('logPre');
+  pre.textContent=text||'（暂无日志）';
+  if(!logDialog.open)logDialog.showModal();
+  pre.scrollTop=pre.scrollHeight;
 }
-function closeLog(){logEl.innerHTML='';refresh(true)}
+document.getElementById('logClose').addEventListener('click',()=>logDialog.close());
+logDialog.addEventListener('close',()=>refresh(true));
 async function showLog(name){
   try{
     const d=await api('/api/log?name='+encodeURIComponent(name));
@@ -155,14 +160,13 @@ async function showProjectLog(id){
     renderLog('日志 · '+p.name,'',offlineHint()+'\n\n后端恢复后这里会自动重连；也可以关闭本日志后重试。');
   }
 }
-logEl.addEventListener('click',e=>{if(e.target.closest('[data-close-log]'))closeLog()});
 
-/* ---------- 底部 Sheet（interaction.md §1，四态拖拽）---------- */
+/* ---------- 底部 Sheet（新增/编辑服务，拖拽关闭） ---------- */
 const sheetRoot=document.getElementById('sheet-root');
 const sheet=document.getElementById('formSheet');
 const backdrop=document.getElementById('sheetBackdrop');
 const sheetGrab=document.getElementById('sheetGrab');
-const sheetHeader=sheet.querySelector('.ap-sheet__header');
+const sheetHeader=sheet.querySelector('.sheet-header');
 let sheetOpen=false,sheetOpener=null,prevOverflow='',drag=null;
 
 function openSheet(opener){
@@ -188,7 +192,7 @@ function closeSheet(){
   backdrop.classList.remove('is-visible');
   document.removeEventListener('keydown',onSheetKey);
   document.body.style.overflow=prevOverflow;
-  window.setTimeout(()=>{if(!sheet.classList.contains('is-open'))sheetRoot.hidden=true},260);
+  window.setTimeout(()=>{if(!sheet.classList.contains('is-open'))sheetRoot.hidden=true},280);
   if(sheetOpener&&sheetOpener.isConnected)sheetOpener.focus({preventScroll:true});
   refresh(true);
 }
@@ -224,7 +228,7 @@ function onGrabMove(e){
   drag.samples.push({t:performance.now(),y:e.clientY});
   if(drag.samples.length>12)drag.samples.shift();
   const off=dy<0?dy*0.15:dy;
-  sheet.style.transform='translate3d(0, '+off+'px, 0)';
+  sheet.style.transform='translate(-50%, '+off+'px)';
 }
 function dragVelocity(){
   if(!drag||!drag.samples.length)return 0;
@@ -240,8 +244,8 @@ function onGrabUp(e){
   cleanupDrag();
   if(!wasDragging)return;
   sheet.classList.remove('is-dragging');
-  if(dy>40||v>0.5){sheet.style.transform='';closeSheet();return}
   sheet.style.transform='';
+  if(dy>40||v>0.5)closeSheet();
 }
 function onGrabCancel(e){
   if(!drag||e.pointerId!==drag.id)return;
@@ -282,21 +286,20 @@ document.getElementById('addBtn').addEventListener('click',e=>openForm('',e.curr
 document.getElementById('sheetCancel').addEventListener('click',closeSheet);
 document.getElementById('serviceForm').addEventListener('submit',e=>{e.preventDefault();saveForm()});
 
-/* ---------- Popover（interaction.md §2）---------- */
+/* ---------- Popover（项目详细设置） ---------- */
 const popEl=document.getElementById('popover');
 let popState=null;
 
 function placePop(trigger){
   const GAP=8,M=8;
   const t=trigger.getBoundingClientRect();
-  // 用 offsetWidth/offsetHeight 而不是 getBoundingClientRect：后者受入场 scale(0.94) 影响会量小
   const mw=popEl.offsetWidth,mh=popEl.offsetHeight;
   const below=t.bottom+GAP,above=t.top-GAP-mh;
   const useTop=window.innerHeight-M-below<mh&&above>=M;
   let top=useTop?above:below;
   let left=t.left+t.width/2-mw/2;
-  top=Math.min(Math.max(top,M),window.innerHeight-mh-M);
-  left=Math.min(Math.max(left,M),window.innerWidth-mw-M);
+  top=Math.min(Math.max(top,M),Math.max(M,window.innerHeight-mh-M));
+  left=Math.min(Math.max(left,M),Math.max(M,window.innerWidth-mw-M));
   popEl.style.top=top+'px';
   popEl.style.left=left+'px';
   popEl.style.transformOrigin=useTop?'bottom center':'top center';
@@ -324,10 +327,8 @@ function closePopover(opts){
   document.removeEventListener('keydown',onPopKey,true);
   window.removeEventListener('scroll',onPopScroll,true);
   window.removeEventListener('resize',onPopResize);
-  window.setTimeout(()=>{if(!popState){popEl.hidden=true;popEl.innerHTML=''}},100);
-  document.querySelectorAll('[aria-expanded="true"]').forEach(el=>{
-    if(el.matches('[data-proj-menu]'))el.setAttribute('aria-expanded','false');
-  });
+  window.setTimeout(()=>{if(!popState){popEl.hidden=true;popEl.innerHTML=''}},160);
+  document.querySelectorAll('[data-proj-menu][aria-expanded="true"]').forEach(el=>el.setAttribute('aria-expanded','false'));
   if(opts&&opts.restore&&trigger&&trigger.isConnected)trigger.focus({preventScroll:true});
 }
 function openPopover(kind,key,trigger,html,role){
@@ -365,54 +366,28 @@ popEl.addEventListener('click',e=>{
   else if(action==='mdns-force')forceMdns(key);
 });
 
-/* ---------- 项目图标：Apple 圆弧形（超椭圆）+ 名称哈希固定颜色 + 首字母 ---------- */
-const ICON_PALETTE=['#8E44AD','#0A6CFF','#5856D6','#0B7285','#D6336C','#C2410C','#1E8E3E','#0E7490','#8B5E3C','#475569','#0F8A7B','#D92D20'];
+/* ---------- 项目图标：名称哈希固定渐变 + 首字母 ---------- */
+const ICON_GRADIENTS=[
+  ['#8E44AD','#5856D6'],['#0A6CFF','#67e8f9'],['#5856D6','#60a5fa'],['#0B7285','#2dd4bf'],
+  ['#D6336C','#fb7185'],['#C2410C','#fbbf24'],['#1E8E3E','#34d399'],['#0E7490','#67e8f9'],
+  ['#8B5E3C','#d6a05a'],['#475569','#94a3c4'],['#0F8A7B','#34d399'],['#D92D20','#fb7185']
+];
 function hashName(s){
   let h=2166136261>>>0;
   for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,131)>>>0}
   return h>>>0;
 }
-function iconBase(name){return ICON_PALETTE[hashName(String(name).toLowerCase())%ICON_PALETTE.length]}
+function iconGradient(name){return ICON_GRADIENTS[hashName(String(name).toLowerCase())%ICON_GRADIENTS.length]}
 function iconInitial(name){
   const m=String(name||'').trim().match(/[A-Za-z0-9\u4e00-\u9fff]/);
   return (m?m[0]:'?').toUpperCase();
 }
-function mixHex(hex,target,t){
-  const a=parseInt(hex.slice(1),16),b=parseInt(target.slice(1),16);
-  const r=Math.round(((a>>16)&255)*(1-t)+((b>>16)&255)*t);
-  const g=Math.round(((a>>8)&255)*(1-t)+((b>>8)&255)*t);
-  const bl=Math.round((a&255)*(1-t)+(b&255)*t);
-  return '#'+((1<<24)|(r<<16)|(g<<8)|bl).toString(16).slice(1);
-}
-const SQ_CACHE={};
-function squirclePath(size){
-  if(SQ_CACHE[size])return SQ_CACHE[size];
-  const c=size/2,r=size/2,n=5,steps=96;
-  let d='';
-  for(let i=0;i<steps;i++){
-    const t=i/steps*Math.PI*2,cos=Math.cos(t),sin=Math.sin(t);
-    const x=c+r*Math.sign(cos)*Math.pow(Math.abs(cos),2/n);
-    const y=c+r*Math.sign(sin)*Math.pow(Math.abs(sin),2/n);
-    d+=(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2);
-  }
-  SQ_CACHE[size]=d+'Z';
-  return SQ_CACHE[size];
-}
-function iconSvg(name,size){
-  const base=iconBase(name),top=mixHex(base,'#ffffff',0.20),bottom=mixHex(base,'#000000',0.12);
-  const gid='pg-'+hashName(String(name).toLowerCase()).toString(36)+'-'+size;
-  const letter=iconInitial(name);
-  const fs=(size*0.5).toFixed(2);
-  const path=squirclePath(size);
-  return '<svg class="proj-ico" width="'+size+'" height="'+size+'" viewBox="0 0 '+size+' '+size+'" aria-hidden="true" focusable="false">'+
-    '<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+top+'"/><stop offset="1" stop-color="'+bottom+'"/></linearGradient></defs>'+
-    '<path d="'+path+'" fill="url(#'+gid+')"/>'+
-    '<path d="'+path+'" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="'+(size*0.025).toFixed(2)+'"/>'+
-    '<text x="'+(size/2)+'" y="'+(size/2)+'" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,\'SF Pro Display\',\'PingFang SC\',\'Helvetica Neue\',sans-serif" font-size="'+fs+'" font-weight="600">'+esc(letter)+'</text>'+
-  '</svg>';
+function iconStyle(name){
+  const g=iconGradient(name);
+  return 'background:linear-gradient(140deg,'+g[0]+','+g[1]+')';
 }
 
-/* ---------- 小仪表盘 ---------- */
+/* ---------- 项目卡片 ---------- */
 function cpuText(cpu){
   cpu=Number(cpu)||0;
   if(cpu<=0)return '0%';
@@ -422,82 +397,84 @@ function cpuText(cpu){
 }
 function memText(mb){
   mb=Number(mb)||0;
-  if(mb<=0)return '0M';
-  if(mb>=1024)return (mb/1024).toFixed(1)+'G';
-  return Math.round(mb)+'M';
+  if(mb<=0)return '0 MB';
+  if(mb>=1024)return (mb/1024).toFixed(1)+' GB';
+  return Math.round(mb)+' MB';
 }
-function miniGauge(label,value,pct,tone,aria){
-  const p=Math.max(0,Math.min(100,pct));
-  return '<div class="mg">'+
-    '<div class="mg-ring mg--'+tone+'" role="img" aria-label="'+esc(aria)+'">'+
-      '<svg viewBox="0 0 44 44" aria-hidden="true"><circle class="mg-track" cx="22" cy="22" r="18" pathLength="100"></circle>'+
-      '<circle class="mg-arc" cx="22" cy="22" r="18" pathLength="100" style="stroke-dashoffset:'+(100-p).toFixed(1)+'"></circle></svg>'+
-      '<span class="mg-val" aria-hidden="true">'+esc(value)+'</span>'+
-    '</div><span class="mg-lbl" aria-hidden="true">'+esc(label)+'</span>'+
-  '</div>';
-}
-
-/* ---------- 项目卡片 ---------- */
-function toggleChip(label,attrs,checked,disabled,hint){
+function switchChip(label,attrs,checked,disabled,hint){
   const tip=disabled&&hint?' title="'+esc(hint)+'"':'';
   const aria=esc(label)+(disabled&&hint?'，'+esc(hint):'');
-  return '<label class="proj-toggle'+(disabled?' is-disabled':'')+'"'+tip+'><span>'+esc(label)+'</span>'+
-    '<span class="ap-switch-hit"><input class="ap-switch" type="checkbox" '+(checked?'checked ':'')+(disabled?'disabled ':'')+attrs+' aria-label="'+aria+'"'+tip+'></span></label>';
+  return '<label class="switch'+(disabled?' is-disabled':'')+'"'+tip+'><span>'+esc(label)+'</span>'+
+    '<input type="checkbox" '+(checked?'checked ':'')+(disabled?'disabled ':'')+attrs+' aria-label="'+aria+'"'+tip+'></label>';
+}
+function meterHtml(label,value,pct){
+  const p=Math.max(0,Math.min(100,pct));
+  const cls=p>=85?'hot':p>=70?'warn':'';
+  return '<div><div class="meter-head"><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>'+
+    '<div class="meter"><i class="'+cls+'" style="width:'+p.toFixed(1)+'%"></i></div></div>';
+}
+function projectAddr(p){
+  if(p.kind==='site')return p.host||p.name;
+  const s=servicesByName[p.name]||{};
+  if(s.url)return s.url.replace(/^https?:\/\//,'').replace(/\/$/,'');
+  if(p.port)return '端口 '+p.port+(p.port_open?' · 监听中':'');
+  return s.group||'服务';
 }
 function projectCard(p,d){
   const id=esc(p.id);
-  const toneCls={on:'on',warn:'warn',off:'off'}[p.tone]||'off';
   const sys=d.system||{};
   const memTotalMB=(Number(sys.mem_total_gb)||0)*1024;
   const hasPid=Number(p.pid)>0;
   const cpuVal=hasPid?Math.max(0,Number(p.cpu)||0):0;
   const memMB=hasPid?Math.max(0,Number(p.mem_mb)||0):0;
-  const cpuPct=hasPid?Math.min(100,cpuVal):0;
-  const memPct=hasPid&&memTotalMB>0?Math.min(100,memMB/memTotalMB*100):0;
-  const cpuTone=!hasPid?'gray':cpuPct>=80?'red':cpuPct>=50?'orange':'blue';
-  const memTone=!hasPid?'gray':memPct>=85?'red':memPct>=70?'orange':'teal';
-  const icon='<button type="button" class="proj-icon-btn" data-proj-menu="'+id+'" aria-haspopup="dialog" aria-expanded="false" aria-label="'+esc(p.name+' 详细设置')+'">'+iconSvg(p.name,60)+'</button>';
+  const statusCls=p.tone==='on'?'running':p.tone==='warn'?'warn':'stopped';
   let actions='';
   if(p.running){
-    actions='<button type="button" class="ap-btn ap-btn--tinted ap-btn--sm" data-proj-action="restart" data-proj="'+id+'">重启</button>'+
-      '<button type="button" class="ap-btn ap-btn--gray ap-btn--sm" data-proj-action="stop" data-proj="'+id+'">停止</button>';
+    actions='<button type="button" class="btn-ghost" data-proj-action="restart" data-proj="'+id+'">重启</button>'+
+      '<button type="button" class="btn-ghost danger" data-proj-action="stop" data-proj="'+id+'">停止</button>';
   }else{
-    actions='<button type="button" class="ap-btn ap-btn--tinted ap-btn--sm" data-proj-action="start" data-proj="'+id+'">启动</button>';
+    actions='<button type="button" class="btn-ghost go" data-proj-action="start" data-proj="'+id+'">启动</button>';
   }
-  actions+='<button type="button" class="ap-btn ap-btn--plain ap-btn--sm" data-proj-log="'+id+'">日志</button>';
-  return '<article class="ap-card ap-card--grouped proj" data-proj-id="'+id+'">'+
-    '<div class="proj-left">'+icon+
-      '<div class="proj-name">'+esc(p.name)+'</div>'+
-      '<div class="proj-status"><span class="dot '+toneCls+'" aria-hidden="true"></span>'+esc(p.status)+'</div>'+
+  actions+='<button type="button" class="btn-ghost" data-proj-log="'+id+'">日志</button>';
+  const addr=projectAddr(p);
+  const addrHtml=p.url?'<a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(addr)+'</a>':esc(addr);
+  return '<div class="proj-wrap"><article class="proj glass'+(p.running?'':' is-stopped')+'" data-proj-id="'+id+'">'+
+    '<div class="proj-top">'+
+      '<button type="button" class="proj-icon" style="'+iconStyle(p.name)+'" data-proj-menu="'+id+'" aria-haspopup="dialog" aria-expanded="false" aria-label="'+esc(p.name+' 详细设置')+'">'+esc(iconInitial(p.name))+'</button>'+
+      '<div class="proj-ident"><h3 class="proj-name" title="'+esc(p.name)+'">'+esc(p.name)+'</h3>'+
+        '<div class="proj-addr" title="'+esc(addr)+'">'+addrHtml+'</div></div>'+
+      '<span class="status '+statusCls+'"><span class="dot" aria-hidden="true"></span>'+esc(p.status)+'</span>'+
     '</div>'+
-    '<div class="proj-mid">'+
-      '<div class="proj-toggles">'+
-        toggleChip('开机自启','data-pauto="'+id+'"',!!p.autostart,!p.can_autostart,p.autostart_hint)+
-        toggleChip('崩溃拉起','data-pka="'+id+'"',!!p.keep_alive,!p.can_keep_alive,p.keepalive_hint)+
-      '</div>'+
-      '<div class="proj-actions">'+actions+'</div>'+
+    '<div class="meters">'+
+      meterHtml('CPU',hasPid?cpuText(cpuVal):'—',hasPid?Math.min(100,cpuVal):0)+
+      meterHtml('内存',hasPid?memText(memMB):'—',hasPid&&memTotalMB>0?memMB/memTotalMB*100:0)+
     '</div>'+
-    '<div class="proj-right">'+
-      '<div class="proj-pid"><span class="proj-pid-num">PID <b>'+(p.pid>0?esc(p.pid):'—')+'</b></span>'+
-        '<span class="proj-proc" title="'+esc(p.process||'')+'">'+esc(p.process||'')+'</span></div>'+
-      '<div class="proj-gauges">'+
-        miniGauge('CPU',hasPid?cpuText(cpuVal):'—',cpuPct,cpuTone,'CPU 占用 '+(hasPid?cpuVal.toFixed(1)+'%':'无进程'))+
-        miniGauge('内存',hasPid?memText(memMB):'—',memPct,memTone,'内存占用 '+(hasPid?memMB.toFixed(1)+' MB':'无进程'))+
-      '</div>'+
+    '<div class="proj-meta">'+
+      '<span>'+esc(p.kind_label||'')+'</span>'+
+      '<span>PID <b>'+(p.pid>0?esc(p.pid):'—')+'</b></span>'+
+      (p.process?'<span title="'+esc(p.process)+'">'+esc(p.process)+'</span>':'')+
+      (p.nproc>1?'<span>'+esc(p.nproc)+' 个进程</span>':'')+
     '</div>'+
-  '</article>';
+    '<div class="proj-controls">'+
+      '<div class="switches">'+
+        switchChip('开机自启','data-pauto="'+id+'"',!!p.autostart,!p.can_autostart,p.autostart_hint)+
+        switchChip('崩溃拉起','data-pka="'+id+'"',!!p.keep_alive,!p.can_keep_alive,p.keepalive_hint)+
+      '</div>'+actions+
+    '</div>'+
+  '</article></div>';
 }
 
 /* ---------- 项目详细设置 popover ---------- */
 function mdnsState(md){
-  if(md&&md.ok)return {cls:'on',text:'mDNS 正常',ip:md.ip||''};
-  if(md&&md.stale)return {cls:'warn',text:'mDNS 地址漂移',ip:md.ip?'注册 '+md.ip:''};
-  if(md&&md.registered)return {cls:'warn',text:'mDNS 解析异常',ip:md.ip?'已注册 '+md.ip:''};
-  return {cls:'off',text:'mDNS 未注册',ip:''};
+  if(md&&md.ok)return {cls:'on',text:'mDNS 正常'};
+  if(md&&md.stale)return {cls:'warn',text:'mDNS 地址漂移'};
+  if(md&&md.registered)return {cls:'warn',text:'mDNS 解析异常'};
+  return {cls:'off',text:'mDNS 未注册'};
 }
 function kvRow(k,v){return v?'<div class="kv"><span>'+esc(k)+'</span><b>'+v+'</b></div>':''}
 function projectDetailHtml(p){
-  const head='<div class="pp-head">'+iconSvg(p.name,40)+'<div class="pp-title"><div class="pop-title">'+esc(p.name)+'</div>'+
+  const head='<div class="pp-head"><div class="pp-ico" style="'+iconStyle(p.name)+'" aria-hidden="true">'+esc(iconInitial(p.name))+'</div>'+
+    '<div class="pp-title"><div class="pop-title">'+esc(p.name)+'</div>'+
     '<div class="pop-sub">'+esc(p.kind_label||'')+' · '+esc(p.status)+'</div></div></div>';
   if(p.kind==='service'){
     const s=(statusData.services||[]).find(x=>x.name===p.name)||{};
@@ -510,10 +487,10 @@ function projectDetailHtml(p){
     if(s.cwd)rows+=kvRow('目录','<span class="mono">'+esc(s.cwd)+'</span>');
     if(s.log_path)rows+=kvRow('日志','<span class="mono">'+esc(s.log_path)+'</span>');
     if(s.desc)rows+=kvRow('说明',esc(s.desc));
-    let btns='<button type="button" class="ap-btn ap-btn--tinted ap-btn--sm" data-pop="edit:'+esc(p.name)+'">编辑设置</button>';
-    if(s.command)btns+='<button type="button" class="ap-btn ap-btn--gray ap-btn--sm" data-pop="copy" data-copy="'+esc(s.command)+'">复制命令</button>';
-    if(p.url)btns+='<a class="ap-btn ap-btn--gray ap-btn--sm" href="'+esc(p.url)+'" target="_blank" rel="noopener" data-pop-close>打开</a>';
-    btns+='<button type="button" class="ap-btn ap-btn--plain ap-btn--sm pop-danger" data-pop="delete:'+esc(p.name)+'">删除</button>';
+    let btns='<button type="button" class="btn-ghost" data-pop="edit:'+esc(p.name)+'">编辑设置</button>';
+    if(s.command)btns+='<button type="button" class="btn-ghost" data-pop="copy" data-copy="'+esc(s.command)+'">复制命令</button>';
+    if(p.url)btns+='<a class="btn-ghost" href="'+esc(p.url)+'" target="_blank" rel="noopener" data-pop-close>打开</a>';
+    btns+='<button type="button" class="btn-ghost pop-danger" data-pop="delete:'+esc(p.name)+'">删除</button>';
     return '<div class="pop-detail">'+head+rows+'<div class="pop-actions">'+btns+'</div></div>';
   }
   const host=p.host||p.name;
@@ -544,10 +521,10 @@ function projectDetailHtml(p){
   rows+=kvRow('注册进程',regPid);
   if(md.command)rows+=kvRow('dns-sd','<span class="mono">'+esc(md.command)+'</span>');
   let btns='';
-  if(p.url)btns+='<a class="ap-btn ap-btn--gray ap-btn--sm" href="'+esc(p.url)+'" target="_blank" rel="noopener" data-pop-close>打开网站</a>';
-  btns+='<button type="button" class="ap-btn ap-btn--tinted ap-btn--sm" data-pop="mdns-refresh:'+esc(host)+'">刷新 mDNS</button>';
-  btns+='<button type="button" class="ap-btn ap-btn--gray ap-btn--sm" data-pop="mdns-force:'+esc(host)+'">重新注册</button>';
-  if(md.command)btns+='<button type="button" class="ap-btn ap-btn--plain ap-btn--sm" data-pop="copy" data-copy="'+esc(md.command)+'">复制命令</button>';
+  if(p.url)btns+='<a class="btn-ghost" href="'+esc(p.url)+'" target="_blank" rel="noopener" data-pop-close>打开网站</a>';
+  btns+='<button type="button" class="btn-ghost" data-pop="mdns-refresh:'+esc(host)+'">刷新 mDNS</button>';
+  btns+='<button type="button" class="btn-ghost" data-pop="mdns-force:'+esc(host)+'">重新注册</button>';
+  if(md.command)btns+='<button type="button" class="btn-ghost" data-pop="copy" data-copy="'+esc(md.command)+'">复制命令</button>';
   return '<div class="pop-detail">'+head+rows+'<div class="pop-actions">'+btns+'</div></div>';
 }
 function openProjectMenu(id,trigger){
@@ -556,70 +533,77 @@ function openProjectMenu(id,trigger){
   openPopover('proj',id,trigger,projectDetailHtml(p),'dialog');
 }
 
-/* ---------- 辅助区卡片 ---------- */
+/* ---------- 辅助区（自动发现 / LaunchAgent / 仅 IP 配置） ---------- */
 function discCard(x){
-  return '<article class="ap-card ap-card--grouped aux-card"><div class="aux-head">'+
+  return '<article class="aux glass"><div class="aux-head">'+
     '<div class="aux-main"><div class="aux-title-row"><span class="dot on" role="img" aria-label="运行中"></span>'+
-      '<span class="ap-text-headline aux-title">'+esc(x.name)+'</span><span class="tag">'+esc(x.reason)+'</span></div>'+
-      '<p class="ap-card__body aux-sub">PID '+esc(x.pid)+' · CPU '+esc(x.cpu)+'% · 内存 '+esc(x.mem_mb)+' MB</p>'+
+      '<span class="aux-title">'+esc(x.name)+'</span><span class="tag">'+esc(x.reason)+'</span></div>'+
+      '<p class="aux-sub">PID '+esc(x.pid)+' · CPU '+esc(x.cpu)+'% · 内存 '+esc(x.mem_mb)+' MB</p>'+
       '<div class="cmd" title="'+esc(x.command)+'">'+esc(x.command)+'</div></div>'+
-    '<div class="actions"><button type="button" class="ap-btn ap-btn--tinted ap-btn--sm" data-adopt="'+esc(x.pid)+'">纳入</button>'+
-      '<button type="button" class="ap-btn ap-btn--plain ap-btn--sm" data-ignore="'+esc(x.pid)+'">忽略</button></div>'+
+    '<div class="actions"><button type="button" class="btn-ghost go" data-adopt="'+esc(x.pid)+'">纳入</button>'+
+      '<button type="button" class="btn-ghost" data-ignore="'+esc(x.pid)+'">忽略</button></div>'+
   '</div></article>';
 }
 function agentCard(x){
-  return '<article class="ap-card ap-card--grouped aux-card"><div class="aux-head">'+
+  return '<article class="aux glass"><div class="aux-head">'+
     '<div class="aux-main"><div class="aux-title-row"><span class="dot '+(x.running?'on':'off')+'" role="img" aria-label="'+(x.running?'运行中':'未运行')+'"></span>'+
-      '<span class="ap-text-headline aux-title">'+esc(x.label)+'</span></div>'+
-      '<p class="ap-card__body aux-sub">'+(x.running?'运行中 · PID '+esc(x.pid):'未运行')+'</p>'+
+      '<span class="aux-title">'+esc(x.label)+'</span></div>'+
+      '<p class="aux-sub">'+(x.running?'运行中 · PID '+esc(x.pid):'未运行')+'</p>'+
       '<div class="cmd" title="'+esc(x.command)+'">'+esc(x.command)+'</div></div>'+
-    '<div class="actions"><button type="button" class="ap-btn ap-btn--tinted ap-btn--sm" data-import="'+esc(x.label)+'">纳入</button></div>'+
+    '<div class="actions"><button type="button" class="btn-ghost go" data-import="'+esc(x.label)+'">纳入</button></div>'+
   '</div></article>';
 }
-function foldHtml(id,title,count,body,note){
+function foldHtml(id,title,count,body){
   return '<details class="fold" data-fold="'+id+'"'+(openFolds.has(id)?' open':'')+'>'+
     '<summary><span>'+esc(title)+'</span><span class="spacer"></span><span class="count">'+esc(count)+'</span></summary>'+
-    '<div class="fold-body">'+(note||'')+body+'</div></details>';
+    '<div class="fold-body">'+body+'</div></details>';
 }
 
-/* ---------- 总览仪表盘 ---------- */
+/* ---------- 总览圆环仪表 + 趋势线（history 为后端真实采样） ---------- */
+function sparkSvg(points,color){
+  if(!points||points.length<2)return '';
+  const vals=points.map(Number);
+  const max=Math.max(...vals,0.0001),min=Math.min(...vals,0);
+  const span=(max-min)||1;
+  const pts=vals.map((v,i)=>{
+    const x=(i/(vals.length-1)*120).toFixed(1);
+    const y=(27-(v-min)/span*24).toFixed(1);
+    return x+','+y;
+  }).join(' ');
+  return '<svg class="spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">'+
+    '<polyline class="area" fill="'+color+'" points="0,30 '+pts+' 120,30"></polyline>'+
+    '<polyline stroke="'+color+'" points="'+pts+'"></polyline></svg>';
+}
 function gaugeCard(o){
   const pct=Math.max(0,Math.min(100,Number(o.pct)||0));
   const val=String(o.value);
-  return '<div class="ap-card ap-card--grouped stat">'+
-    '<div class="gauge gauge--'+o.tone+'" role="img" aria-label="'+esc(o.aria)+'">'+
-      '<svg viewBox="0 0 120 120" aria-hidden="true"><circle class="gauge-track" cx="60" cy="60" r="54" pathLength="100"></circle>'+
-      '<circle class="gauge-arc" cx="60" cy="60" r="54" pathLength="100" data-pct="'+pct.toFixed(1)+'"></circle></svg>'+
-      '<span class="gauge-center" aria-hidden="true"><span class="gauge-value'+(val.length>5?' is-text':'')+'">'+esc(val)+'</span><span class="gauge-unit">'+esc(o.unit)+'</span></span>'+
+  return '<div class="metric glass">'+
+    '<div class="ring" role="img" aria-label="'+esc(o.aria)+'">'+
+      '<svg viewBox="0 0 88 88" aria-hidden="true"><circle class="track" cx="44" cy="44" r="38" pathLength="100"></circle>'+
+      '<circle class="arc tone-'+o.tone+'" cx="44" cy="44" r="38" pathLength="100" style="stroke-dashoffset:'+(100-pct).toFixed(1)+'"></circle></svg>'+
+      '<div class="ring-center" aria-hidden="true"><span class="ring-value'+(val.length>5?' is-text':'')+'">'+esc(val)+'</span><span class="ring-unit">'+esc(o.unit)+'</span></div>'+
     '</div>'+
-    '<span class="stat-label ap-text-footnote ap-text-secondary">'+esc(o.label)+'</span>'+
-    (o.sub?'<span class="stat-sub ap-text-caption1 ap-text-secondary">'+esc(o.sub)+'</span>':'')+
-  '</div>';
+    '<div class="metric-body"><div class="metric-label">'+esc(o.label)+'</div>'+
+      '<div class="metric-main">'+esc(o.main)+'</div>'+
+      (o.spark||(o.sub?'<div class="metric-sub">'+esc(o.sub)+'</div>':''))+
+    '</div></div>';
 }
-let gaugeShown=false;
-function paintGauges(){
-  const arcs=[...document.querySelectorAll('#sys .gauge-arc[data-pct]')];
-  if(!arcs.length)return;
-  const apply=a=>{a.style.strokeDashoffset=String(100-(Number(a.dataset.pct)||0))};
-  if(!gaugeShown&&!reduceMotion.matches){
-    requestAnimationFrame(()=>requestAnimationFrame(()=>arcs.forEach(apply)));
-  }else{
-    arcs.forEach(apply);
+
+function projectMatches(p){
+  if(filterKind==='site'&&p.kind!=='site')return false;
+  if(filterKind==='service'&&p.kind!=='service')return false;
+  if(filterKind==='running'&&!p.running)return false;
+  if(filterKind==='stopped'&&p.running)return false;
+  if(searchQuery){
+    const hay=[p.name,p.host,p.kind_label,p.status,p.port,projectAddr(p)].join(' ').toLowerCase();
+    if(!hay.includes(searchQuery))return false;
   }
-  gaugeShown=true;
-}
-function stagger(rootNodes){
-  const items=rootNodes.slice(0,60);
-  items.forEach((el,i)=>{
-    el.classList.add('ap-stagger-item');
-    el.style.setProperty('--ap-stagger-delay',Math.min(i*40,400)+'ms');
-  });
-  requestAnimationFrame(()=>{items.forEach(el=>el.classList.add('is-enter'))});
+  return true;
 }
 
 function render(d){
-  const svcs=d.services||[],mdns=d.mdns||[],sites=d.sites||[],projects=d.projects||[];
-  const sys=d.system||{};
+  const svcs=d.services||[],sites=d.sites||[],projects=d.projects||[];
+  const sys=d.system||{},hist=d.history||[];
   const runP=projects.filter(p=>p.running).length,projN=projects.length;
   const cpus=Math.max(1,Number(sys.cpus)||1);
   const load1=Number(sys.load1)||0,load5=Number(sys.load5)||0;
@@ -628,84 +612,98 @@ function render(d){
   const memPct=memT>0?memU/memT*100:0;
   const diskT=Number(sys.disk_total_gb)||0,diskF=Number(sys.disk_free_gb)||0;
   const diskPct=diskT>0?(diskT-diskF)/diskT*100:0;
+
   document.getElementById('sys').innerHTML=
     gaugeCard({pct:projN?runP/projN*100:0,tone:!projN?'gray':runP===projN?'green':runP===0?'red':'orange',
-      value:runP,unit:'/ '+projN+' 个',label:'项目运行',
-      sub:projN?(runP===projN?'全部运行中':(projN-runP)+' 个未运行'):'尚未接入项目',
+      value:runP+'/'+projN,unit:'运行中',label:'项目状态',
+      main:projN?runP+' 个在跑':'尚未接入项目',
+      sub:projN?(runP===projN?'全部运行中':(projN-runP)+' 个未运行'):'',
       aria:'项目运行 '+runP+' / '+projN})+
     gaugeCard({pct:loadRatio*100,tone:loadRatio>=1?'red':loadRatio>=0.7?'orange':'blue',
-      value:load1.toFixed(2),unit:cpus+' 核',label:'系统负载 · 1 分钟',
+      value:load1.toFixed(2),unit:'负载',label:'系统负载 · 1 分钟',
+      main:'约占 '+Math.round(loadRatio*100)+'% · '+cpus+' 核',
+      spark:sparkSvg(hist.map(h=>h.load1),'#67e8f9'),
       sub:'5 分钟 '+load5.toFixed(2),
       aria:'系统负载 '+load1.toFixed(2)+'，'+cpus+' 核'})+
-    gaugeCard({pct:memPct,tone:memPct>=85?'red':memPct>=70?'orange':'blue',
-      value:Math.round(memPct)+'%',unit:memU+' / '+memT+' GB',label:'内存',
+    gaugeCard({pct:memPct,tone:memPct>=85?'red':memPct>=70?'orange':'green',
+      value:Math.round(memPct)+'%',unit:'内存',label:'内存占用',
+      main:memU+' / '+memT+' GB',
+      spark:sparkSvg(hist.map(h=>h.mem_used_gb),'#34d399'),
       sub:'空闲 '+Math.max(0,memT-memU).toFixed(1)+' GB',
       aria:'内存已用 '+Math.round(memPct)+'%，'+memU+' / '+memT+' GB'})+
     gaugeCard({pct:diskPct,tone:diskT<=0?'gray':diskPct>=90?'red':diskPct>=80?'orange':'teal',
-      value:diskT>0?Math.round(diskPct)+'%':String(diskF),unit:diskT>0?'共 '+Math.round(diskT)+' GB':'GB 可用',label:'数据盘',
+      value:diskT>0?Math.round(diskPct)+'%':String(diskF),unit:'磁盘',label:'数据盘占用',
+      main:diskT>0?Math.round(diskT-diskF)+' / '+Math.round(diskT)+' GB':diskF+' GB 可用',
       sub:diskF+' GB 可用',
       aria:diskT>0?'数据盘已用 '+Math.round(diskPct)+'%，'+diskF+' GB 可用':'数据盘可用 '+diskF+' GB'});
-  paintGauges();
+
+  /* 侧栏与页头真实信息 */
+  document.getElementById('machinePlatform').textContent=sys.platform||'—';
+  document.getElementById('machineMem').textContent=memT?memT+' GB':'—';
+  document.getElementById('machineLan').textContent=d.lan_ip||'—';
+  document.getElementById('machineVersion').textContent=d.version||'—';
+  document.getElementById('brandSub').textContent=location.hostname||'本地服务器面板';
+  document.getElementById('topSub').textContent=projN?
+    runP+' / '+projN+' 个项目运行中'+(d.lan_ip?' · 局域网 '+d.lan_ip:''):'尚未接入项目';
+  document.getElementById('navProjCount').textContent=projN||'';
 
   servicesByName={};svcs.forEach(x=>servicesByName[x.name]=x);
-  const mdnsByHost={};mdns.forEach(r=>mdnsByHost[r.host]=r);
-  let html='';
 
-  /* ① 项目（网站 / 服务统一成项目卡片） */
-  html+='<section class="section" aria-label="项目"><div class="section-head"><h2>项目</h2>'+
-    '<span class="section-meta">'+(projN?runP+' / '+projN+' 运行中 · 点击图标查看详细设置':'')+'</span></div>';
+  /* 项目（筛选/搜索后） */
+  const shown=projects.filter(projectMatches);
+  document.getElementById('projMeta').textContent=projN?
+    '显示 '+shown.length+' / '+projN+' · 点击图标查看详细设置':'网站与服务统一管理';
   if(!projN){
-    html+='<div class="ap-card ap-card--grouped empty"><p class="ap-card__body">还没有接入项目。可从下方「可纳入的进程 / LaunchAgent」纳入，或点右上角「新增服务」。</p></div>';
+    listEl.innerHTML='<div class="empty glass"><b>还没有接入项目</b><br>可从下方「自动发现」纳入，或点右上角「新增服务」。</div>';
+  }else if(!shown.length){
+    listEl.innerHTML='<div class="empty glass"><b>没有符合条件的项目</b><br>换个关键词，或切回「全部」看看。</div>';
   }else{
-    html+='<div class="proj-list">'+projects.map(p=>projectCard(p,d)).join('')+'</div>';
+    listEl.innerHTML='<div class="proj-grid">'+shown.map(p=>projectCard(p,d)).join('')+'</div>';
   }
-  html+='</section>';
 
-  /* ② 仅 IP 直连配置（折叠） */
+  /* 自动发现 + 折叠辅助区 */
+  const disc=d.discovered||[];
+  const agents=(d.launchagents||[]).filter(x=>!x.imported);
+  document.getElementById('navFoundCount').textContent=(disc.length+agents.length)||'';
+  let aux='';
+
+  aux+='<section id="discovered" aria-label="自动发现"><div class="section-head"><h2>自动发现</h2>'+
+    '<span class="small">正在运行但还没纳入管理的进程与 LaunchAgent</span></div>';
+  if(disc.length){
+    aux+='<div class="discovered-list">'+disc.map(discCard).join('')+'</div>';
+  }
+  if(agents.length){
+    aux+=foldHtml('agents','已有 LaunchAgent（可纳入）',agents.length,agents.map(agentCard).join(''));
+  }
+  if(d.ignored_count){
+    aux+='<div class="fold-note" style="margin-top:12px">已忽略 '+esc(d.ignored_count)+' 个进程 · '+
+      '<button type="button" class="btn-ghost" data-unignore>恢复显示</button></div>';
+  }
+  if(!disc.length&&!agents.length&&!d.ignored_count){
+    aux+='<div class="empty glass"><b>没有待处理的进程</b><br>新发现的未登记进程会出现在这里。</div>';
+  }
+  aux+='</section>';
+
   const isLocal=x=>((x.hosts&&x.hosts[0])||'').endsWith('.local');
   const ipSites=sites.filter(x=>!isLocal(x));
   if(ipSites.length){
-    html+='<section class="section" aria-label="仅 IP 配置">'+
+    aux+='<section aria-label="仅 IP 配置">'+
       foldHtml('ip','仅 IP 直连配置',ipSites.length,ipSites.map(x=>{
         const host=(x.hosts&&x.hosts[0])||'';
         const target=x.kind==='static'?('静态目录 '+(x.root||'')):x.kind==='reverse_proxy'?('→ '+(x.upstream||'')):'仅 mDNS 注册';
         const be=x.service&&servicesByName[x.service]?servicesByName[x.service]:null;
-        return '<div class="ap-card ap-card--grouped aux-card row-line"><span class="mono">'+esc(host)+'</span>'+
-          '<span class="ap-text-footnote ap-text-secondary">'+esc(target)+'</span>'+
-          (be?'<span class="ap-text-footnote ap-text-secondary">后端 '+esc(be.name)+'</span>':'')+
-          (x.served?'':'<span class="ap-text-footnote"><span class="dot warn"></span> 配置未加载</span>')+'</div>';
+        return '<div class="aux glass row-line"><span class="mono">'+esc(host)+'</span>'+
+          '<span>'+esc(target)+'</span>'+
+          (be?'<span>后端 '+esc(be.name)+'</span>':'')+
+          (x.served?'':'<span><span class="dot warn"></span> 配置未加载</span>')+'</div>';
       }).join(''))+'</section>';
   }
-
-  /* ③ 可纳入的进程（折叠） */
-  const disc=d.discovered||[];
-  if(disc.length||d.ignored_count){
-    const note=d.ignored_count?'<div class="fold-note ap-text-footnote">已忽略 '+esc(d.ignored_count)+' 个 · <button type="button" class="ap-btn ap-btn--plain ap-btn--sm" data-unignore>恢复显示</button></div>':'';
-    html+='<section class="section" aria-label="可纳入的进程">'+
-      foldHtml('disc','可纳入的进程',disc.length,
-        (disc.length?disc.map(discCard).join(''):'<div class="ap-card ap-card--grouped empty"><p class="ap-card__body">没有发现未登记的进程。</p></div>')+
-        (note?'<div class="fold-note ap-text-footnote">'+note+'</div>':''))+
-      '</section>';
-  }
-
-  /* ④ 未纳入的 LaunchAgent（折叠） */
-  const agents=(d.launchagents||[]).filter(x=>!x.imported);
-  if(agents.length){
-    html+='<section class="section" aria-label="LaunchAgent">'+
-      foldHtml('agents','LaunchAgent',agents.length,agents.map(agentCard).join(''))+
-      '</section>';
-  }
-
-  listEl.innerHTML=html;
-
-  if(firstPaint){
-    firstPaint=false;
-    stagger([...document.querySelectorAll('#sys .stat'),...listEl.querySelectorAll('.proj, .fold')]);
-  }
+  auxEl.innerHTML=aux;
+  firstPaint=false;
 }
 
 function busy(){
-  return !document.getElementById('sheet-root').hidden||!!popState||!!logEl.querySelector('.log-pre');
+  return !document.getElementById('sheet-root').hidden||!!popState||logDialog.open;
 }
 let refreshSeq=0;
 async function refresh(force){
@@ -722,15 +720,29 @@ async function refresh(force){
     scheduleOfflineRetry();
     if(firstPaint){
       firstPaint=false;
-      listEl.innerHTML='<div class="ap-card ap-card--grouped empty"><p class="ap-card__body">连不上后端：'+esc(e&&e.message?e.message:e)+'</p></div>';
+      listEl.innerHTML='<div class="empty glass"><b>连不上后端</b><br>'+esc(e&&e.message?e.message:e)+'</div>';
     }
   }
 }
 
+/* ---------- 筛选 / 搜索 ---------- */
+document.getElementById('filterBar').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-filter]');
+  if(!btn)return;
+  filterKind=btn.dataset.filter;
+  document.querySelectorAll('#filterBar [data-filter]').forEach(b=>
+    b.setAttribute('aria-pressed',String(b===btn)));
+  if(statusData)render(statusData);
+});
+document.getElementById('searchInput').addEventListener('input',e=>{
+  searchQuery=e.target.value.trim().toLowerCase();
+  if(statusData)render(statusData);
+});
+
 /* ---------- 事件委托 ---------- */
-listEl.addEventListener('click',e=>{
+function onListClick(e){
   const t=e.target.closest('button,a');
-  if(!t||!listEl.contains(t))return;
+  if(!t)return;
   if(t.dataset.projMenu){openProjectMenu(t.dataset.projMenu,t);return}
   if(t.dataset.projAction){projAct(t.dataset.proj,t.dataset.projAction);return}
   if(t.dataset.projLog){showProjectLog(t.dataset.projLog);return}
@@ -738,7 +750,9 @@ listEl.addEventListener('click',e=>{
   if(t.dataset.ignore){ignorePid(Number(t.dataset.ignore));return}
   if(t.dataset.import){importAgent(t.dataset.import);return}
   if(t.hasAttribute('data-unignore')){unignore();return}
-});
+}
+listEl.addEventListener('click',onListClick);
+auxEl.addEventListener('click',onListClick);
 listEl.addEventListener('change',e=>{
   const t=e.target;
   if(!(t instanceof HTMLInputElement))return;
@@ -752,7 +766,7 @@ listEl.addEventListener('change',e=>{
     else siteKeepAlive(p.host,t.checked);
   }
 });
-listEl.addEventListener('toggle',e=>{
+auxEl.addEventListener('toggle',e=>{
   const det=e.target&&e.target.closest?e.target.closest('details[data-fold]'):null;
   if(!det)return;
   const id=det.getAttribute('data-fold');

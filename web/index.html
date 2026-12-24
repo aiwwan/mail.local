@@ -3,268 +3,150 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <title>Mac mini</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="/assets/apple.css">
-<link rel="stylesheet" href="/assets/apple-dark.css">
-<script>
-(function(){
-  var root=document.documentElement,saved=null;
-  try{saved=localStorage.getItem('ap-theme')}catch(e){}
-  function apply(){
-    var dark=window.matchMedia('(prefers-color-scheme: dark)').matches;
-    root.setAttribute('data-theme',saved==='light'||saved==='dark'?saved:(dark?'dark':'light'));
-  }
-  apply();
-  try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',apply)}catch(e){}
-})();
-</script>
-<style>
-/* host 样式：仅引用 --ap-* token，不覆盖库内同名类，不用 !important */
-html,body{margin:0}
-body{background-color:var(--ap-grouped-background);min-height:100vh}
-.page{max-width:980px;margin:0 auto;padding:var(--ap-space-4) var(--ap-space-5) calc(var(--ap-space-8) + env(safe-area-inset-bottom))}
-
-/* 导航栏 */
-.ap-navbar{padding-inline:max(var(--ap-space-4),calc((100% - 980px) / 2 + var(--ap-space-5)));padding-top:calc(var(--ap-space-1) + env(safe-area-inset-top))}
-.topbar-actions{margin-inline-start:auto}
-
-/* 总览：环形仪表盘 */
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--ap-space-3)}
-.stat{display:flex;flex-direction:column;align-items:center;min-width:0;padding:var(--ap-space-5) var(--ap-space-3) var(--ap-space-4);text-align:center}
-.gauge{position:relative;flex:none;width:112px;height:112px}
-.gauge svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
-.gauge-track{fill:none;stroke:var(--ap-fill-tertiary);stroke-width:9}
-.gauge-arc{fill:none;stroke:var(--ap-color-blue);stroke-width:9;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset var(--ap-dur-6) var(--ap-ease-out)}
-.gauge--green .gauge-arc{stroke:var(--ap-color-green)}
-.gauge--orange .gauge-arc{stroke:var(--ap-color-orange)}
-.gauge--red .gauge-arc{stroke:var(--ap-color-red)}
-.gauge--teal .gauge-arc{stroke:var(--ap-color-teal)}
-.gauge--gray .gauge-arc{stroke:var(--ap-color-gray)}
-.gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;pointer-events:none}
-.gauge-value{font-size:var(--ap-text-title1-size);line-height:var(--ap-text-title1-line);letter-spacing:var(--ap-text-title1-tracking);font-weight:var(--ap-text-title1-weight);font-variant-numeric:tabular-nums}
-.gauge-value.is-text{font-size:var(--ap-text-title2-size);line-height:var(--ap-text-title2-line);letter-spacing:var(--ap-text-title2-tracking);font-weight:var(--ap-text-title2-weight)}
-.gauge-unit{margin-top:var(--ap-space-1);font-size:var(--ap-text-caption1-size);line-height:var(--ap-text-caption1-line);color:var(--ap-label-secondary);font-variant-numeric:tabular-nums}
-.stat-label{display:block;margin-top:var(--ap-space-3)}
-.stat-sub{display:block;margin-top:var(--ap-space-1);font-variant-numeric:tabular-nums}
-
-/* 区块 */
-.section{margin-top:var(--ap-space-7)}
-.section-head{display:flex;align-items:center;gap:var(--ap-space-2);flex-wrap:wrap;margin:0 0 var(--ap-space-2);padding:0 var(--ap-space-1)}
-.section-head h2{margin:0;font-size:var(--ap-text-footnote-size);line-height:var(--ap-text-footnote-line);letter-spacing:0.5px;font-weight:600;color:var(--ap-label-secondary);text-transform:uppercase}
-.section-meta{font-size:var(--ap-text-footnote-size);line-height:var(--ap-text-footnote-line);color:var(--ap-label-secondary)}
-.section-head .spacer{flex:1}
-
-/* 项目卡片：左（图标+名称）中（功能按钮）右（PID + CPU/内存小仪表盘） */
-.proj-list{display:flex;flex-direction:column;gap:var(--ap-space-3)}
-.proj{display:grid;grid-template-columns:104px minmax(0,1fr) auto;grid-template-areas:"left mid right";align-items:center;gap:var(--ap-space-4);padding:var(--ap-space-4)}
-.proj-left{grid-area:left;display:flex;flex-direction:column;align-items:center;gap:var(--ap-space-1);min-width:0}
-.proj-icon-btn{display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:var(--ap-radius-2xl);background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform var(--ap-dur-2) var(--ap-ease-standard)}
-.proj-icon-btn:active{transform:scale(0.94)}
-.proj-icon-btn:focus-visible{outline:var(--ap-focus-ring-width) solid var(--ap-focus-ring);outline-offset:3px}
-.proj-ico{display:block;flex:none}
-.proj-left .proj-ico{width:60px;height:60px}
-.proj-name{max-width:100%;margin-top:var(--ap-space-1);font-size:var(--ap-text-subhead-size);line-height:var(--ap-text-subhead-line);letter-spacing:var(--ap-text-subhead-tracking);font-weight:600;color:var(--ap-label-primary);text-align:center;overflow-wrap:anywhere}
-.proj-status{display:inline-flex;align-items:center;gap:5px;font-size:var(--ap-text-caption1-size);line-height:var(--ap-text-caption1-line);color:var(--ap-label-secondary);white-space:nowrap}
-.proj-status .dot{width:6px;height:6px}
-
-.proj-mid{grid-area:mid;display:flex;flex-direction:column;align-items:flex-start;gap:var(--ap-space-2);min-width:0}
-.proj-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:var(--ap-space-2)}
-.proj-toggle{display:inline-flex;align-items:center;gap:var(--ap-space-1);padding:2px 2px 2px var(--ap-space-3);border-radius:var(--ap-radius-pill);background-color:var(--ap-fill-quaternary);font-size:var(--ap-text-footnote-size);line-height:var(--ap-text-footnote-line);color:var(--ap-label-primary);cursor:pointer;user-select:none;-webkit-user-select:none}
-.proj-toggle .ap-switch-hit{min-width:46px;min-height:36px;justify-content:center}
-.proj-toggle.is-disabled{background-color:var(--ap-fill-tertiary);color:var(--ap-label-tertiary);cursor:not-allowed}
-.proj-toggle.is-disabled .ap-switch{background-color:var(--ap-fill);opacity:0.55;cursor:not-allowed}
-.proj-actions{display:flex;align-items:center;gap:var(--ap-space-2);flex-wrap:wrap}
-
-.proj-right{grid-area:right;display:flex;flex-direction:column;align-items:flex-end;gap:var(--ap-space-1);min-width:122px;padding-inline-start:var(--ap-space-4);border-inline-start:1px solid var(--ap-separator)}
-.proj-pid{display:flex;flex-direction:column;align-items:flex-end;line-height:var(--ap-text-caption1-line)}
-.proj-pid-num{font-family:var(--ap-font-mono);font-size:var(--ap-text-caption1-size);line-height:var(--ap-text-caption1-line);color:var(--ap-label-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
-.proj-pid-num b{font-weight:600;color:var(--ap-label-primary)}
-.proj-proc{max-width:140px;font-size:var(--ap-text-caption2-size);line-height:var(--ap-text-caption2-line);color:var(--ap-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.proj-gauges{display:flex;align-items:flex-start;gap:var(--ap-space-2);margin-top:2px}
-
-/* 小圆形仪表盘 */
-.mg{display:flex;flex-direction:column;align-items:center;gap:2px}
-.mg-ring{position:relative;flex:none;width:46px;height:46px}
-.mg-ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
-.mg-track{fill:none;stroke:var(--ap-fill-tertiary);stroke-width:5}
-.mg-arc{fill:none;stroke:var(--ap-color-blue);stroke-width:5;stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset var(--ap-dur-6) var(--ap-ease-out)}
-.mg--teal .mg-arc{stroke:var(--ap-color-teal)}
-.mg--orange .mg-arc{stroke:var(--ap-color-orange)}
-.mg--red .mg-arc{stroke:var(--ap-color-red)}
-.mg--gray .mg-arc{stroke:var(--ap-color-gray)}
-.mg-val{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;line-height:1;font-weight:600;letter-spacing:-0.2px;color:var(--ap-label-primary);font-variant-numeric:tabular-nums;pointer-events:none}
-.mg-lbl{font-size:var(--ap-text-caption2-size);line-height:var(--ap-text-caption2-line);color:var(--ap-label-secondary);white-space:nowrap}
-
-/* 通用小件 */
-.dot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background-color:var(--ap-color-red)}
-.dot.on{background-color:var(--ap-color-green)}
-.dot.warn{background-color:var(--ap-color-orange)}
-.dot.off{background-color:var(--ap-color-gray)}
-.tag{display:inline-flex;align-items:center;height:20px;padding:0 var(--ap-space-2);border-radius:var(--ap-radius-pill);background-color:var(--ap-fill-tertiary);color:var(--ap-label-secondary);white-space:nowrap;font-size:var(--ap-text-caption2-size);line-height:1;letter-spacing:var(--ap-text-caption2-tracking);font-weight:var(--ap-text-caption2-weight)}
-.mono{font-family:var(--ap-font-mono);font-size:var(--ap-text-caption1-size);line-height:var(--ap-text-caption1-line);color:var(--ap-label-secondary)}
-.cmd{margin-top:var(--ap-space-1);font-family:var(--ap-font-mono);font-size:var(--ap-text-caption1-size);line-height:var(--ap-text-caption1-line);color:var(--ap-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.empty{display:block}
-.empty .ap-card__body{margin:0}
-
-/* 折叠区（辅助信息） */
-.fold{margin-top:var(--ap-space-3)}
-.fold>summary{list-style:none;display:flex;align-items:center;gap:var(--ap-space-2);min-height:var(--ap-touch-target);padding:0 var(--ap-space-3);border-radius:var(--ap-radius-lg);background-color:var(--ap-fill-quaternary);color:var(--ap-label-secondary);cursor:pointer;user-select:none;-webkit-user-select:none;font-size:var(--ap-text-subhead-size);line-height:var(--ap-text-subhead-line)}
-.fold>summary::-webkit-details-marker{display:none}
-.fold>summary::before{content:"";flex:none;width:9px;height:9px;margin-inline-start:var(--ap-space-1);border-block-start:2px solid var(--ap-label-tertiary);border-inline-end:2px solid var(--ap-label-tertiary);border-start-start-radius:1px;transform:rotate(45deg);transition:transform var(--ap-dur-3) var(--ap-ease-standard)}
-.fold[open]>summary::before{transform:rotate(135deg)}
-.fold>summary:active{background-color:var(--ap-fill-tertiary)}
-.fold>summary:focus-visible{outline:var(--ap-focus-ring-width) solid var(--ap-focus-ring);outline-offset:var(--ap-focus-ring-offset)}
-.fold>summary .spacer{flex:1}
-.fold>summary .count{font-variant-numeric:tabular-nums}
-.fold-body{padding-top:var(--ap-space-2)}
-.fold-note{display:flex;align-items:center;gap:var(--ap-space-2);flex-wrap:wrap;padding:0 var(--ap-space-1) var(--ap-space-2);color:var(--ap-label-secondary)}
-.row-line{display:flex;align-items:center;gap:var(--ap-space-3);flex-wrap:wrap;min-height:var(--ap-touch-target);padding:var(--ap-space-2) var(--ap-space-4)}
-.aux-card{margin-bottom:var(--ap-space-2)}
-.aux-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--ap-space-3);flex-wrap:wrap}
-.aux-main{flex:1 1 240px;min-width:0}
-.aux-title-row{display:flex;align-items:center;gap:var(--ap-space-2);flex-wrap:wrap}
-.aux-title{min-width:0;overflow-wrap:anywhere}
-.aux-sub{margin:var(--ap-space-1) 0 0}
-.actions{display:flex;align-items:center;gap:var(--ap-space-2);flex-wrap:wrap}
-
-/* 断连提示条：经由 .local 域名访问时，入口服务（如 manga-caddy）被停会导致面板后端不可达 */
-.offline-bar{position:sticky;top:calc(var(--ap-space-2) + env(safe-area-inset-top));z-index:20;display:flex;align-items:center;gap:var(--ap-space-3);flex-wrap:wrap;margin-bottom:var(--ap-space-3);padding:var(--ap-space-3) var(--ap-space-4);border-radius:var(--ap-radius-card-inner);background-color:var(--ap-secondary-background);box-shadow:0 0 0 1px var(--ap-separator),0 8px 24px rgba(0,0,0,.12);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
-.offline-bar[hidden]{display:none}
-.offline-text{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:var(--ap-text-footnote-size);line-height:var(--ap-text-footnote-line)}
-.offline-title{font-weight:600;color:var(--ap-label-primary)}
-.offline-detail{color:var(--ap-label-secondary);overflow-wrap:anywhere}
-.offline-bar .ap-btn{flex:none}
-body.is-offline #sys,body.is-offline #list{opacity:.55;filter:saturate(.5);transition:opacity var(--ap-dur-4) var(--ap-ease-standard),filter var(--ap-dur-4) var(--ap-ease-standard)}
-@media (prefers-reduced-motion:reduce){body.is-offline #sys,body.is-offline #list{transition-duration:0.01ms}}
-@media (prefers-reduced-transparency:reduce){.offline-bar{-webkit-backdrop-filter:none;backdrop-filter:none;background-color:var(--ap-grouped-background)}}
-
-/* 日志 */
-.log-head{display:flex;align-items:center;justify-content:space-between;gap:var(--ap-space-3);margin-bottom:var(--ap-space-2)}
-.log-title{margin:0;font-size:var(--ap-text-headline-size);line-height:var(--ap-text-headline-line);letter-spacing:var(--ap-text-headline-tracking);font-weight:var(--ap-text-headline-weight)}
-.log-pre{margin:0;padding:var(--ap-space-4);border-radius:var(--ap-radius-card-inner);background-color:var(--ap-grouped-background);color:var(--ap-label-primary);font-family:var(--ap-font-mono);font-size:var(--ap-text-footnote-size);line-height:var(--ap-text-footnote-line);white-space:pre-wrap;word-break:break-word;overflow:auto;max-height:360px;overscroll-behavior:contain}
-
-/* popover 内容：项目详细设置 */
-.pop-detail{display:flex;flex-direction:column;gap:var(--ap-space-2);padding:var(--ap-space-2);max-height:min(70vh,520px);overflow:auto;overscroll-behavior:contain}
-.pp-head{display:flex;align-items:center;gap:var(--ap-space-2);padding-bottom:var(--ap-space-2);border-bottom:1px solid var(--ap-separator)}
-.pp-title{min-width:0}
-.pop-title{font-size:var(--ap-text-headline-size);line-height:var(--ap-text-headline-line);letter-spacing:var(--ap-text-headline-tracking);font-weight:var(--ap-text-headline-weight);overflow-wrap:anywhere}
-.pop-sub{margin-top:2px;font-size:var(--ap-text-caption1-size);line-height:var(--ap-text-caption1-line);color:var(--ap-label-secondary)}
-.kv{display:flex;align-items:baseline;gap:var(--ap-space-2);font-size:var(--ap-text-footnote-size);line-height:var(--ap-text-footnote-line)}
-.kv>span{flex:none;min-width:56px;color:var(--ap-label-secondary)}
-.kv>b{min-width:0;font-weight:400;color:var(--ap-label-primary);word-break:break-all}
-.kv .mono{color:var(--ap-label-primary);word-break:break-all}
-.pop-actions{display:flex;flex-wrap:wrap;gap:var(--ap-space-2);margin-top:var(--ap-space-1);padding-top:var(--ap-space-2);border-top:1px solid var(--ap-separator)}
-.pop-danger{color:var(--ap-color-red)}
-
-/* 底部 sheet 表单 */
-.form-sheet{max-width:640px;margin-inline:auto}
-.grab-zone{display:flex;align-items:center;justify-content:center;min-height:var(--ap-touch-target);margin-top:calc(var(--ap-space-2) * -1);cursor:grab;touch-action:none}
-.grab-zone:active{cursor:grabbing}
-.grab-zone .ap-sheet__grabber{margin:0}
-.sheet-form{display:flex;flex-direction:column;gap:var(--ap-space-4);padding-bottom:var(--ap-space-4)}
-.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ap-space-4)}
-.form-field{display:flex;flex-direction:column;gap:var(--ap-space-2);min-width:0}
-.form-field.full{grid-column:1/-1}
-.field-label{color:var(--ap-label-secondary)}
-.form-switches{display:flex;flex-direction:column}
-.switch-line{display:flex;align-items:center;justify-content:space-between;gap:var(--ap-space-4);min-height:var(--ap-touch-target);font-size:var(--ap-text-body-size);line-height:var(--ap-text-body-line);color:var(--ap-label-primary)}
-.sheet-actions{display:flex;justify-content:flex-end;gap:var(--ap-space-2);padding-top:var(--ap-space-2)}
-
-/* 列表交错入场（motion.md §5） */
-.ap-stagger-item{opacity:0;transform:translate3d(0, 8px, 0);transition:opacity var(--ap-dur-base) var(--ap-ease-standard) var(--ap-stagger-delay, 0ms),transform var(--ap-dur-base) var(--ap-ease-standard) var(--ap-stagger-delay, 0ms)}
-.ap-stagger-item.is-enter{opacity:1;transform:translate3d(0, 0, 0)}
-
-@media (max-width:900px){
-  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media (max-width:720px){
-  .page{padding:var(--ap-space-3) var(--ap-space-4) calc(var(--ap-space-8) + env(safe-area-inset-bottom))}
-  .ap-btn--sm{min-height:var(--ap-touch-target);padding:0 var(--ap-space-4)}
-  .proj{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"left right" "mid mid";row-gap:var(--ap-space-3);column-gap:var(--ap-space-3);padding:var(--ap-space-4)}
-  .proj-left{align-items:flex-start}
-  .proj-left .proj-ico{width:52px;height:52px}
-  .proj-name{text-align:left}
-  .proj-mid{padding-top:var(--ap-space-3);border-top:1px solid var(--ap-separator)}
-  .proj-right{padding-inline-start:0;border-inline-start:0;min-width:0}
-  .proj-toggle .ap-switch-hit{min-height:var(--ap-touch-target);min-width:var(--ap-touch-target)}
-  .proj-toggle{padding-block:0}
-  .aux-head{flex-direction:column}
-  .actions{width:100%;justify-content:flex-end}
-  .form-grid{grid-template-columns:1fr}
-}
-@media (pointer:coarse){
-  .ap-btn--sm{min-height:var(--ap-touch-target);padding:0 var(--ap-space-4)}
-  .proj-toggle .ap-switch-hit{min-height:var(--ap-touch-target);min-width:var(--ap-touch-target)}
-}
-@media (prefers-reduced-transparency:reduce){
-  .ap-navbar,.ap-toast,.ap-popover{-webkit-backdrop-filter:none;backdrop-filter:none;background-color:var(--ap-secondary-background)}
-}
-@media (prefers-reduced-motion:reduce){
-  .ap-stagger-item{opacity:1;transform:none;transition-duration:0.01ms}
-  .fold>summary::before{transition-duration:0.01ms}
-  .gauge-arc,.mg-arc{transition-duration:0.01ms}
-  .proj-icon-btn:active{transform:none}
-}
-</style>
+<link rel="stylesheet" href="/assets/glass.css">
 </head>
-<body class="ap-root">
+<body>
+<div class="shell">
 
-<header class="ap-navbar ap-navbar--large" id="navbar">
-  <div class="ap-navbar__trailing topbar-actions">
-    <button type="button" class="ap-btn ap-btn--filled" id="addBtn">新增服务</button>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="7" width="18" height="11" rx="3"/><path d="M7 18v2M17 18v2"/><circle cx="17.5" cy="12.5" r="1" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">Mac mini</div>
+        <div class="brand-sub" id="brandSub">本地服务器面板</div>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="面板导航">
+      <a href="#overview" aria-current="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg>
+        总览
+      </a>
+      <a href="#projects">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>
+        项目<span class="count" id="navProjCount"></span>
+      </a>
+      <a href="#discovered">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        自动发现<span class="count" id="navFoundCount"></span>
+      </a>
+    </nav>
+
+    <div class="side-foot">
+      <div class="machine" aria-label="机器信息">
+        <div class="machine-row"><span>平台</span><span id="machinePlatform">—</span></div>
+        <div class="machine-row"><span>内存</span><span id="machineMem">—</span></div>
+        <div class="machine-row"><span>局域网</span><span id="machineLan">—</span></div>
+        <div class="machine-row"><span>面板版本</span><span id="machineVersion">—</span></div>
+        <div class="machine-row"><span>当前时间</span><span id="clock">--:--:--</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <div class="titles">
+        <h1>本地服务器</h1>
+        <div class="sub" id="topSub">正在读取状态</div>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+        <input id="searchInput" type="search" placeholder="搜索项目、域名或端口" aria-label="搜索项目">
+      </div>
+      <button class="btn-primary" id="addBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        新增服务
+      </button>
+    </div>
+
+    <div id="offline" class="offline-bar glass" role="alert" hidden>
+      <span class="dot warn" aria-hidden="true"></span>
+      <div class="offline-text"><strong class="offline-title">与面板后端断开连接</strong><span class="offline-detail" id="offlineDetail"></span></div>
+      <a class="btn-primary" id="offlineLink" href="http://127.0.0.1:8765/">改用 127.0.0.1:8765</a>
+    </div>
+
+    <section id="overview" aria-label="整机总览">
+      <div class="overview" id="sys"></div>
+    </section>
+
+    <section id="projects" aria-label="项目">
+      <div class="section-head">
+        <h2>项目</h2>
+        <span class="small" id="projMeta">网站与服务统一管理 · 点击图标查看详细设置</span>
+        <div class="segmented" role="group" aria-label="筛选项目" id="filterBar">
+          <button type="button" data-filter="all" aria-pressed="true">全部</button>
+          <button type="button" data-filter="site" aria-pressed="false">网站</button>
+          <button type="button" data-filter="service" aria-pressed="false">服务</button>
+          <button type="button" data-filter="running" aria-pressed="false">运行中</button>
+          <button type="button" data-filter="stopped" aria-pressed="false">已停止</button>
+        </div>
+      </div>
+      <div id="list"></div>
+    </section>
+
+    <div id="aux"></div>
+
+    <footer>Mac mini 本地服务器面板 · Atmospheric Glass</footer>
+  </main>
+</div>
+
+<div id="toast-host" aria-live="polite" aria-atomic="true"></div>
+
+<div id="popover" class="popover" hidden></div>
+
+<dialog id="logDialog" closedby="any" aria-labelledby="logTitle">
+  <div class="dialog-body">
+    <div class="dialog-head">
+      <div class="titles">
+        <h2 id="logTitle">日志</h2>
+        <div class="small" id="logSub"></div>
+      </div>
+      <button type="button" class="icon-btn" id="logClose" aria-label="关闭日志">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <pre class="log-box" id="logPre"></pre>
   </div>
-  <h1 class="ap-navbar__title">Mac mini</h1>
-</header>
-
-<main class="page">
-  <div id="offline" class="offline-bar" role="alert" hidden>
-    <span class="dot warn" aria-hidden="true"></span>
-    <div class="offline-text"><strong class="offline-title">与面板后端断开连接</strong><span class="offline-detail" id="offlineDetail"></span></div>
-    <a class="ap-btn ap-btn--filled ap-btn--sm" id="offlineLink" href="http://127.0.0.1:8765/">改用 127.0.0.1:8765</a>
-  </div>
-  <section class="stats" id="sys" aria-label="系统状态"></section>
-  <div id="list"></div>
-  <div id="log"></div>
-</main>
-
-<div id="ap-toast-host" aria-live="polite" aria-atomic="true"></div>
-
-<div id="popover" class="ap-popover" hidden></div>
+</dialog>
 
 <div id="sheet-root" hidden>
-  <div class="ap-sheet-backdrop" id="sheetBackdrop" aria-hidden="true"></div>
-  <div class="ap-sheet form-sheet" id="formSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
-    <div class="grab-zone" id="sheetGrab"><div class="ap-sheet__grabber"></div></div>
-    <div class="ap-sheet__header"><h2 class="ap-sheet__title" id="sheetTitle">新增服务</h2></div>
-    <div class="ap-sheet__body">
+  <div class="sheet-backdrop" id="sheetBackdrop" aria-hidden="true"></div>
+  <div class="sheet" id="formSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+    <div class="grab-zone" id="sheetGrab"><div class="sheet-grabber"></div></div>
+    <div class="sheet-header"><h2 id="sheetTitle">新增服务</h2></div>
+    <div class="sheet-body">
       <form class="sheet-form" id="serviceForm" novalidate>
         <input type="hidden" id="f_orig">
         <div class="form-grid">
-          <label class="form-field"><span class="field-label ap-text-footnote">名称</span>
-            <div class="ap-input-wrap"><input class="ap-input" type="text" id="f_name" placeholder="my-web" autocomplete="off"></div></label>
-          <label class="form-field"><span class="field-label ap-text-footnote">分组</span>
-            <div class="ap-input-wrap"><input class="ap-input" type="text" id="f_group" placeholder="Web 服务" autocomplete="off"></div></label>
-          <label class="form-field"><span class="field-label ap-text-footnote">端口</span>
-            <div class="ap-input-wrap"><input class="ap-input" type="text" inputmode="numeric" id="f_port" placeholder="8899" autocomplete="off"></div></label>
-          <label class="form-field"><span class="field-label ap-text-footnote">访问地址</span>
-            <div class="ap-input-wrap"><input class="ap-input" type="text" id="f_url" placeholder="http://main.local" autocomplete="off"></div></label>
-          <label class="form-field full"><span class="field-label ap-text-footnote">启动命令</span>
-            <div class="ap-input-wrap"><input class="ap-input" type="text" id="f_command" placeholder="python3 /path/to/app.py" autocomplete="off"></div></label>
-          <label class="form-field full"><span class="field-label ap-text-footnote">工作目录</span>
-            <div class="ap-input-wrap"><input class="ap-input" type="text" id="f_cwd" placeholder="/Users/你/projects/app" autocomplete="off"></div></label>
-          <label class="form-field full"><span class="field-label ap-text-footnote">说明</span>
-            <div class="ap-input-wrap"><input class="ap-input" type="text" id="f_desc" autocomplete="off"></div></label>
-          <label class="form-field full"><span class="field-label ap-text-footnote">进程匹配（接管已在跑的进程时填命令行片段）</span>
-            <div class="ap-input-wrap"><input class="ap-input" type="text" id="f_match" autocomplete="off"></div></label>
+          <div class="field"><label for="f_name">名称</label>
+            <input type="text" id="f_name" placeholder="my-web" autocomplete="off"></div>
+          <div class="field"><label for="f_group">分组</label>
+            <input type="text" id="f_group" placeholder="Web 服务" autocomplete="off"></div>
+          <div class="field"><label for="f_port">端口</label>
+            <input type="text" inputmode="numeric" id="f_port" placeholder="8899" autocomplete="off"></div>
+          <div class="field"><label for="f_url">访问地址</label>
+            <input type="text" id="f_url" placeholder="http://main.local" autocomplete="off"></div>
+          <div class="field full"><label for="f_command">启动命令</label>
+            <input type="text" id="f_command" placeholder="python3 /path/to/app.py" autocomplete="off"></div>
+          <div class="field full"><label for="f_cwd">工作目录</label>
+            <input type="text" id="f_cwd" placeholder="/Users/你/projects/app" autocomplete="off"></div>
+          <div class="field full"><label for="f_desc">说明</label>
+            <input type="text" id="f_desc" autocomplete="off"></div>
+          <div class="field full"><label for="f_match">进程匹配（接管已在跑的进程时填命令行片段）</label>
+            <input type="text" id="f_match" autocomplete="off"></div>
         </div>
         <div class="form-switches">
-          <label class="switch-line"><span>开机自启</span><span class="ap-switch-hit"><input class="ap-switch" type="checkbox" id="f_autostart" aria-label="开机自启"></span></label>
-          <label class="switch-line"><span>崩溃自动拉起</span><span class="ap-switch-hit"><input class="ap-switch" type="checkbox" id="f_keepalive" aria-label="崩溃自动拉起"></span></label>
+          <label class="switch"><span>开机自启</span><input type="checkbox" id="f_autostart" aria-label="开机自启"></label>
+          <label class="switch"><span>崩溃自动拉起</span><input type="checkbox" id="f_keepalive" aria-label="崩溃自动拉起"></label>
         </div>
-        <div class="sheet-actions">
-          <button type="button" class="ap-btn ap-btn--gray" id="sheetCancel">取消</button>
-          <button type="submit" class="ap-btn ap-btn--filled">保存</button>
+        <div class="dialog-actions">
+          <button type="button" class="btn-ghost" id="sheetCancel">取消</button>
+          <button type="submit" class="btn-primary">保存</button>
         </div>
       </form>
     </div>
