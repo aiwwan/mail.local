@@ -1,4 +1,4 @@
-# Mac mini 本地服务器面板（Go 正式版 v1.7.2）
+# Mac mini 本地服务器面板（Go 正式版 v1.8.0）
 
 单二进制、零第三方依赖。面板只做控制面，每个服务由 macOS 自带的 **launchd** 托管：
 开机（登录）自启、崩溃自动拉起都归系统管，面板自己崩了或升级重启，服务照常跑。
@@ -81,7 +81,8 @@ PANEL_HOST=0.0.0.0 PANEL_TOKEN=换成你的密码 ./install.sh
 
 - `web/assets/apple.css` / `apple-dark.css` 原样来自 skill（`--ap-*` token + `.ap-*` 组件），
   由 Go 以 `/assets/apple.css`、`/assets/apple-dark.css` 提供；`web/index.html` 只写
-  host 层样式（仅引用 `--ap-*`，无 `!important`、无硬编码色值）。
+  host 层样式与主题引导（仅引用 `--ap-*`，无 `!important`、无硬编码色值）；
+  前端逻辑在 `web/app.js`（`go:embed` 进二进制，由 `/assets/app.js` 提供，`node --check` 入质量门）。
 - 数值只取 token 口径：11 档字号（34/28/22/20/17/16/15/13/12/11）、8pt 栅格间距
   （4/8/12/16/20/24/32/40/48/64/96）、圆角阶梯、时长 100/160/200/260/320/400ms、
   主缓动 `cubic-bezier(0.32,0.72,0,1)`、按压 `scale(.97)`、触控目标 44px。
@@ -144,6 +145,8 @@ HTTP API（设了 token 时带 `X-Token` 头）：`GET /api/status`、`GET /api/
 数据目录 `~/macmini-panel/`：`services.json`（登记表，可手改，刷新即生效）、
 `ignored.json`、`sites.json`（域名到 mDNS LaunchAgent 的映射与无 agent 域名的自启/崩溃拉起标记）、
 `logs/`（含面板补注册 mDNS 时的 `mdns.log`）。字段示例见 `services.example.json`。
+三个配置文件写入统一走同一把写锁 + 临时文件原子 rename，并带 `schema_version` 字段
+（旧文件无该字段时按 v1 兼容读取）。
 `/api/status` 的 `sites[]` 现在额外带 `service`（上游后端服务名）、`backend_self`（上游是面板自身）、
 `agent`（该域名的 mDNS LaunchAgent）、`autostart`（域名 + 后端综合自启状态）。
 
@@ -168,10 +171,35 @@ mDNS 刷新逻辑：当前局域网 IP 取非回环私有 IPv4（优先 `en0..en
   `caddy adapt` 生成的复杂配置（多 matcher、handle 路由分支）可能识别不到上游。
 - mDNS 只管理 `_http._tcp` 80 端口的 `dns-sd -P` 记录（与现有脚本一致），不做 HTTPS/TXT 记录。
 
-## 从源码构建
+## 工程化：质量门、发布与回滚（v1.8）
+
+不再手工 `go build` + 拷贝二进制，统一用 `Makefile`：
 
 ```bash
-go build -trimpath -ldflags='-s -w' -o macmini-panel .   # 本机
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o macmini-panel .
-go test ./...
+make check     # gofmt 检查 + go vet + node --check web/app.js + go test -race -cover（约 7s）
+make build     # 版本号由 git tag 经 -ldflags "-X main.version=..." 注入（不再是源码常量）
+make release   # check + 版本一致性校验（干净工作区 + HEAD 有 tag）+ install.sh + smoke
+make smoke     # 只读冒烟：/api/status 字段与 5 个项目契约、首页/静态资源可用
+make rollback  # 秒级回滚到 ~/macmini-panel/macmini-panel.prev（install.sh 升级前自动保留）
+```
+
+- **版本单一来源**：`main.version` 默认 `dev`，构建时取 `git describe --tags`，`/api/status`、
+  CLI `version`、启动日志读到的是同一个值；`make release` 会拒绝版本与 tag 不一致的构建。
+- **可测试的系统边界**：`exec.go` 的 `commandRunner` 收口 launchctl/plutil/dns-sd 等控制命令，
+  生产实现就是薄薄一层 `os/exec`，测试注入 `fakeRunner`（临时 `HOME`、状态机模拟 launchd），
+  `control_test.go` 覆盖服务启停/重启/重载、域名启停/重启、开机自启、崩溃拉起与 `.panel.bak` 备份，
+  全程不触碰真实 launchd；`handlers_test.go` 覆盖路由/鉴权/契约和关键写接口（含 409 能力拒绝），
+  `store_test.go` 覆盖 `schema_version`、旧格式兼容与并发写。
+- **覆盖率**：从 23.4%（控制面函数几乎全 0%）提升到约 66%，`handler`/`startService`/`stopService`/
+  `reloadIfLoaded`/`siteAction`/`setSiteAutostart`/`setSiteKeepAlive` 等均已覆盖。
+- **端到端脚本入库**：原先散落在 `/tmp` 的无头 Chrome 实测脚本收进 `tests/e2e/`（见其 README），
+  只在生产环境手工跑；`make check` 不依赖浏览器与真实服务。
+- **恢复**：git 基线（首次提交 tag `v1.7.2`、本版 `v1.8.0`）负责源码级回滚；
+  `macmini-panel.prev` + `make rollback` 负责已安装二进制回滚。
+
+手动等价命令（无 make 时）：
+
+```bash
+go build -trimpath -ldflags "-X main.version=$(git describe --tags --always --dirty)" -o macmini-panel .
+go test -race -cover ./...
 ```

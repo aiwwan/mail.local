@@ -41,7 +41,7 @@ func TestReadAgentKeepAlive(t *testing.T) {
 		if err := os.WriteFile(p, []byte(c.body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		v, ok := readAgentKeepAlive(p)
+		v, ok := readAgentKeepAlive(realRunner{}, p)
 		if v != c.value || ok != c.editable {
 			t.Errorf("%s: got (%v,%v), want (%v,%v)", c.name, v, ok, c.value, c.editable)
 		}

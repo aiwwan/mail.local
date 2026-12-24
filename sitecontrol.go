@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -28,7 +27,8 @@ import (
 )
 
 type SitePrefs struct {
-	Agents map[string]string `json:"agents,omitempty"` // host -> 托管该域名 mDNS 的 LaunchAgent label
+	SchemaVersion int               `json:"schema_version,omitempty"`
+	Agents        map[string]string `json:"agents,omitempty"` // host -> 托管该域名 mDNS 的 LaunchAgent label
 	// 旧版本给「没有 LaunchAgent 的域名」保存的兜底标记，现已废弃：
 	// 没有 agent 的域名不具备开机自启/崩溃拉起能力，开关会置灰禁用。
 	Autostart map[string]bool `json:"autostart,omitempty"`
@@ -65,12 +65,8 @@ func (a *App) loadSitePrefs() SitePrefs {
 }
 
 func (a *App) saveSitePrefs(p SitePrefs) error {
-	b, _ := json.MarshalIndent(p, "", "  ")
-	tmp := a.sitePrefsPath() + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, a.sitePrefsPath())
+	p.SchemaVersion = configSchemaVersion
+	return a.writeJSONFile(a.sitePrefsPath(), p)
 }
 
 // parseDisabledAgents 解析 `launchctl print-disabled gui/<uid>` 的 disabled services 段。
@@ -83,8 +79,8 @@ func parseDisabledAgents(out string) map[string]bool {
 	return res
 }
 
-func disabledAgents() map[string]bool {
-	out, err := exec.Command("launchctl", "print-disabled", guiDomain()).Output()
+func (a *App) disabledAgents() map[string]bool {
+	out, err := a.runner().Output("launchctl", "print-disabled", guiDomain())
 	if err != nil {
 		return map[string]bool{}
 	}
@@ -114,7 +110,7 @@ func (a *App) resolveSiteAgent(host, runningLabel string, saved map[string]strin
 
 // applySiteControls 给站点补上：托管 mDNS 的 LaunchAgent、开机自启状态、上游是否为面板自身。
 func (a *App) applySiteControls(sites []Site, mdns []MdnsRecord, svcs []Service) []Site {
-	disabled := disabledAgents()
+	disabled := a.disabledAgents()
 	prefs := a.loadSitePrefs()
 	changed := false
 	agentByHost := map[string]string{}
@@ -153,9 +149,7 @@ func (a *App) applySiteControls(sites []Site, mdns []MdnsRecord, svcs []Service)
 		s.Autostart = auto
 	}
 	if changed {
-		a.mu.Lock()
 		_ = a.saveSitePrefs(prefs)
-		a.mu.Unlock()
 	}
 	return sites
 }
@@ -205,9 +199,7 @@ func (a *App) siteCtl(host string) (*siteCtl, error) {
 	agent := a.resolveSiteAgent(host, md.AgentLabel, prefs.Agents)
 	if agent != "" && prefs.Agents[host] != agent {
 		prefs.Agents[host] = agent
-		a.mu.Lock()
 		_ = a.saveSitePrefs(prefs)
-		a.mu.Unlock()
 	}
 	c := &siteCtl{host: host, site: site, md: md, agent: agent, ip: lanIP()}
 	if site != nil && site.Service != "" {
@@ -225,8 +217,8 @@ func (a *App) stopSiteDomain(c *siteCtl) (string, error) {
 	oldPID := c.md.PID
 	stopped := false
 	if c.agent != "" {
-		if _, loaded := loadedAgents()[c.agent]; loaded {
-			if err := runCmd("launchctl", "bootout", guiDomain()+"/"+c.agent); err == nil {
+		if _, loaded := a.loadedAgents()[c.agent]; loaded {
+			if err := a.run("launchctl", "bootout", guiDomain()+"/"+c.agent); err == nil {
 				stopped = true
 			}
 		}
@@ -280,28 +272,28 @@ func (a *App) startSiteDomain(c *siteCtl) (string, error) {
 		if _, err := os.Stat(plist); err != nil {
 			return "", fmt.Errorf("找不到 %s 的 plist：%s", c.agent, plist)
 		}
-		disabled := disabledAgents()[c.agent]
+		disabled := a.disabledAgents()[c.agent]
 		if disabled {
-			_ = runCmd("launchctl", "enable", guiDomain()+"/"+c.agent)
+			_ = a.run("launchctl", "enable", guiDomain()+"/"+c.agent)
 		}
-		if _, loaded := loadedAgents()[c.agent]; loaded {
-			_ = runCmd("launchctl", "kickstart", "-k", guiDomain()+"/"+c.agent)
+		if _, loaded := a.loadedAgents()[c.agent]; loaded {
+			_ = a.run("launchctl", "kickstart", "-k", guiDomain()+"/"+c.agent)
 		} else {
-			if err := runCmd("launchctl", "bootstrap", guiDomain(), plist); err != nil {
+			if err := a.run("launchctl", "bootstrap", guiDomain(), plist); err != nil {
 				if disabled {
-					_ = runCmd("launchctl", "disable", guiDomain()+"/"+c.agent)
+					_ = a.run("launchctl", "disable", guiDomain()+"/"+c.agent)
 				}
 				return "", fmt.Errorf("启动 %s 失败：%v", c.agent, err)
 			}
-			_ = runCmd("launchctl", "kickstart", guiDomain()+"/"+c.agent)
+			_ = a.run("launchctl", "kickstart", guiDomain()+"/"+c.agent)
 		}
 		// 手动启动不改变「开机自启关闭」的状态
 		if disabled {
-			_ = runCmd("launchctl", "disable", guiDomain()+"/"+c.agent)
+			_ = a.run("launchctl", "disable", guiDomain()+"/"+c.agent)
 		}
 		clearResolveCache()
 		a.invalidateDiscovery()
-		if _, ok := waitMdnsReg(c.host, c.ip, oldPID, 5*time.Second); !ok {
+		if _, ok := a.waitMdns(c.host, c.ip, oldPID, 5*time.Second); !ok {
 			return "已提交启动，但域名尚未注册成功，稍后查看状态或 mDNS 日志", nil
 		}
 		return "域名已注册 → " + c.ip, nil
@@ -311,7 +303,7 @@ func (a *App) startSiteDomain(c *siteCtl) (string, error) {
 	}
 	clearResolveCache()
 	a.invalidateDiscovery()
-	if _, ok := waitMdnsReg(c.host, c.ip, oldPID, 2*time.Second); !ok {
+	if _, ok := a.waitMdns(c.host, c.ip, oldPID, 2*time.Second); !ok {
 		return "已提交注册，稍后生效", nil
 	}
 	return "域名已注册 → " + c.ip, nil
@@ -322,14 +314,14 @@ func (a *App) restartSiteDomain(c *siteCtl) (string, error) {
 		return "", fmt.Errorf("仅 macOS 支持管理 mDNS")
 	}
 	if c.agent != "" {
-		if _, loaded := loadedAgents()[c.agent]; loaded {
+		if _, loaded := a.loadedAgents()[c.agent]; loaded {
 			oldPID := c.md.PID
-			if err := runCmd("launchctl", "kickstart", "-k", guiDomain()+"/"+c.agent); err != nil {
+			if err := a.run("launchctl", "kickstart", "-k", guiDomain()+"/"+c.agent); err != nil {
 				return "", err
 			}
 			clearResolveCache()
 			a.invalidateDiscovery()
-			if _, ok := waitMdnsReg(c.host, c.ip, oldPID, 5*time.Second); !ok {
+			if _, ok := a.waitMdns(c.host, c.ip, oldPID, 5*time.Second); !ok {
 				return "域名已重载，但尚未重新注册，稍后查看状态", nil
 			}
 			return "域名已重新注册 → " + c.ip, nil
@@ -401,16 +393,16 @@ func (a *App) setSiteAutostart(host string, value bool) (string, error) {
 		return "", unsupported("%s 没有 mDNS LaunchAgent，不支持开机自启", c.host)
 	}
 	if value {
-		if err := runCmd("launchctl", "enable", guiDomain()+"/"+c.agent); err != nil {
+		if err := a.run("launchctl", "enable", guiDomain()+"/"+c.agent); err != nil {
 			return "", err
 		}
-		if _, loaded := loadedAgents()[c.agent]; !loaded {
+		if _, loaded := a.loadedAgents()[c.agent]; !loaded {
 			plist := filepath.Join(a.launchAgentsDir(), c.agent+".plist")
-			if err := runCmd("launchctl", "bootstrap", guiDomain(), plist); err != nil {
+			if err := a.run("launchctl", "bootstrap", guiDomain(), plist); err != nil {
 				a.invalidateDiscovery()
 				return c.host + " 已开启开机自启，但立即启动失败：" + err.Error(), nil
 			}
-			_ = runCmd("launchctl", "kickstart", guiDomain()+"/"+c.agent)
+			_ = a.run("launchctl", "kickstart", guiDomain()+"/"+c.agent)
 			clearResolveCache()
 			a.invalidateDiscovery()
 			return c.host + " 已开启开机自启并启动", nil
@@ -418,7 +410,7 @@ func (a *App) setSiteAutostart(host string, value bool) (string, error) {
 		a.invalidateDiscovery()
 		return c.host + " 已开启开机自启", nil
 	}
-	if err := runCmd("launchctl", "disable", guiDomain()+"/"+c.agent); err != nil {
+	if err := a.run("launchctl", "disable", guiDomain()+"/"+c.agent); err != nil {
 		return "", err
 	}
 	a.invalidateDiscovery()
@@ -427,8 +419,8 @@ func (a *App) setSiteAutostart(host string, value bool) (string, error) {
 
 // readAgentKeepAlive 读取 mDNS LaunchAgent plist 的 KeepAlive：
 // 返回 (是否开启, 是否可编辑)。字典形式的条件 KeepAlive 视为开启但不可直接改写。
-func readAgentKeepAlive(plist string) (value bool, editable bool) {
-	out, err := exec.Command("plutil", "-convert", "json", "-o", "-", plist).Output()
+func readAgentKeepAlive(ex commandRunner, plist string) (value bool, editable bool) {
+	out, err := ex.Output("plutil", "-convert", "json", "-o", "-", plist)
 	if err != nil || len(out) == 0 {
 		return false, false
 	}
@@ -460,7 +452,7 @@ func (a *App) setSiteKeepAlive(host string, value bool) (string, error) {
 		return "", unsupported("%s 没有 mDNS LaunchAgent，不支持崩溃拉起", c.host)
 	}
 	plist := filepath.Join(a.launchAgentsDir(), c.agent+".plist")
-	cur, editable := readAgentKeepAlive(plist)
+	cur, editable := readAgentKeepAlive(a.runner(), plist)
 	if !editable {
 		return "", unsupported("%s 的 KeepAlive 是条件配置，面板不支持直接改写", c.agent)
 	}
@@ -484,22 +476,22 @@ func (a *App) setSiteKeepAlive(host string, value bool) (string, error) {
 	if value {
 		flag = "YES"
 	}
-	if err := runCmd("plutil", "-replace", "KeepAlive", "-bool", flag, plist); err != nil {
-		if err2 := runCmd("plutil", "-insert", "KeepAlive", "-bool", flag, plist); err2 != nil {
+	if err := a.run("plutil", "-replace", "KeepAlive", "-bool", flag, plist); err != nil {
+		if err2 := a.run("plutil", "-insert", "KeepAlive", "-bool", flag, plist); err2 != nil {
 			os.WriteFile(plist, old, 0o644)
 			return "", fmt.Errorf("改写 %s 失败：%v", c.agent, err)
 		}
 	}
-	if err := runCmd("plutil", "-lint", plist); err != nil {
+	if err := a.run("plutil", "-lint", plist); err != nil {
 		os.WriteFile(plist, old, 0o644)
 		return "", fmt.Errorf("改写后 plist 校验失败，已还原：%v", err)
 	}
-	if _, loaded := loadedAgents()[c.agent]; loaded {
-		_ = runCmd("launchctl", "bootout", guiDomain()+"/"+c.agent)
-		if err := runCmd("launchctl", "bootstrap", guiDomain(), plist); err != nil {
+	if _, loaded := a.loadedAgents()[c.agent]; loaded {
+		_ = a.run("launchctl", "bootout", guiDomain()+"/"+c.agent)
+		if err := a.run("launchctl", "bootstrap", guiDomain(), plist); err != nil {
 			return "", fmt.Errorf("配置已写入，但重新加载 %s 失败：%v", c.agent, err)
 		}
-		_ = runCmd("launchctl", "kickstart", guiDomain()+"/"+c.agent)
+		_ = a.run("launchctl", "kickstart", guiDomain()+"/"+c.agent)
 		clearResolveCache()
 	}
 	a.invalidateDiscovery()

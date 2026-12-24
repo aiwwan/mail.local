@@ -294,7 +294,7 @@ func TestParseLaunchAgentPlist(t *testing.T) {
 	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ag, ok := parseLaunchAgentPlist(p)
+	ag, ok := parseLaunchAgentPlist(realRunner{}, p)
 	if !ok {
 		t.Fatal("parse failed")
 	}

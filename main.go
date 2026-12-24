@@ -8,7 +8,6 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"net"
@@ -36,7 +35,11 @@ var appleCSS []byte
 //go:embed web/assets/apple-dark.css
 var appleDarkCSS []byte
 
-const version = "1.7.2"
+//go:embed web/app.js
+var appJS []byte
+
+// version 由构建时的 -ldflags "-X main.version=..." 注入；直接 go build 时为 dev。
+var version = "dev"
 
 // ---------- 配置 ----------
 
@@ -64,7 +67,11 @@ type App struct {
 	port    int
 	token   string
 
-	mu       sync.Mutex // 配置文件写锁
+	cmd commandRunner
+	// waitMdnsFn 仅供测试注入：绕过真实进程快照等待 mDNS 注册；nil 时用 waitMdnsReg。
+	waitMdnsFn func(host, ip string, oldPID int, timeout time.Duration) (mdnsReg, bool)
+
+	mu       sync.Mutex // 配置文件写锁（含 sites.json）
 	procs    map[string]*exec.Cmd
 	procMu   sync.Mutex
 	discMu   sync.Mutex
@@ -108,17 +115,12 @@ func (a *App) loadServices() []Service {
 }
 
 func (a *App) saveServices(svcs []Service) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	if svcs == nil {
 		svcs = []Service{}
 	}
-	b, _ := json.MarshalIndent(map[string]any{"services": svcs}, "", "  ")
-	tmp := a.configPath() + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, a.configPath())
+	return a.writeJSONFile(a.configPath(), map[string]any{
+		"schema_version": configSchemaVersion, "services": svcs,
+	})
 }
 
 func (a *App) loadIgnored() []string {
@@ -139,12 +141,9 @@ func (a *App) saveIgnored(items []string) error {
 	if items == nil {
 		items = []string{}
 	}
-	b, _ := json.MarshalIndent(map[string]any{"ignored": items}, "", "  ")
-	tmp := a.ignoredPath() + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, a.ignoredPath())
+	return a.writeJSONFile(a.ignoredPath(), map[string]any{
+		"schema_version": configSchemaVersion, "ignored": items,
+	})
 }
 
 func findService(svcs []Service, name string) (Service, int, bool) {
@@ -600,11 +599,11 @@ func (a *App) writePlist(svc Service) error {
 
 func guiDomain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
 
-func launchdStateLabel(label string) (bool, int) {
+func (a *App) launchdStateLabel(label string) (bool, int) {
 	if runtime.GOOS != "darwin" || label == "" {
 		return false, 0
 	}
-	out, err := exec.Command("launchctl", "print", guiDomain()+"/"+label).Output()
+	out, err := a.runner().Output("launchctl", "print", guiDomain()+"/"+label)
 	if err != nil {
 		return false, 0
 	}
@@ -617,7 +616,7 @@ func launchdStateLabel(label string) (bool, int) {
 
 // launchdState 返回 (已加载, pid)
 func (a *App) launchdState(svc Service) (bool, int) {
-	return launchdStateLabel(a.label(svc))
+	return a.launchdStateLabel(a.label(svc))
 }
 
 // reloadIfLoaded 让已加载的 launchd 重新读取 plist（bootout + bootstrap，会重启进程）。
@@ -631,7 +630,7 @@ func (a *App) reloadIfLoaded(svc Service) (bool, error) {
 		return false, nil
 	}
 	label := a.label(svc)
-	_ = runCmd("launchctl", "bootout", guiDomain()+"/"+label)
+	_ = a.run("launchctl", "bootout", guiDomain()+"/"+label)
 	// 等 launchd 真正卸载旧作业、旧进程退出：否则新进程可能因端口未释放起来就退出
 	// （Caddy 这类占 80 端口的服务尤其明显）
 	for i := 0; i < 25; i++ {
@@ -640,13 +639,13 @@ func (a *App) reloadIfLoaded(svc Service) (bool, error) {
 			break
 		}
 		if oldPID > 0 && pidAlive(oldPID) {
-			_ = exec.Command("kill", "-TERM", strconv.Itoa(oldPID)).Run()
+			_ = a.run("kill", "-TERM", strconv.Itoa(oldPID))
 		}
 		time.Sleep(120 * time.Millisecond)
 	}
 	var err error
 	for i := 0; i < 5; i++ {
-		if err = runCmd("launchctl", "bootstrap", guiDomain(), a.plistPath(svc)); err == nil {
+		if err = a.run("launchctl", "bootstrap", guiDomain(), a.plistPath(svc)); err == nil {
 			break
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -654,7 +653,7 @@ func (a *App) reloadIfLoaded(svc Service) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	_ = runCmd("launchctl", "kickstart", guiDomain()+"/"+label)
+	_ = a.run("launchctl", "kickstart", guiDomain()+"/"+label)
 	// 等进程真正起来（最多约 3 秒），避免调用方刚返回就读到「已停止」
 	for i := 0; i < 15; i++ {
 		if _, pid := a.launchdState(svc); pid > 0 && pidAlive(pid) {
@@ -666,8 +665,9 @@ func (a *App) reloadIfLoaded(svc Service) (bool, error) {
 	return true, nil
 }
 
-func runCmd(name string, args ...string) error {
-	out, err := exec.Command(name, args...).CombinedOutput()
+// run 执行一条外部命令并返回带输出的错误，所有系统控制命令都经 runner 统一收口。
+func (a *App) run(name string, args ...string) error {
+	out, err := a.runner().CombinedOutput(name, args...)
 	if err != nil {
 		return fmt.Errorf("%s %s: %s", name, strings.Join(args, " "), strings.TrimSpace(string(out)))
 	}
@@ -712,13 +712,13 @@ func (a *App) startService(svc Service) (string, error) {
 			if _, err := a.reloadIfLoaded(svc); err != nil {
 				return "", err
 			}
-			_ = runCmd("launchctl", "kickstart", guiDomain()+"/"+a.label(svc))
+			_ = a.run("launchctl", "kickstart", guiDomain()+"/"+a.label(svc))
 		} else {
-			if err := runCmd("launchctl", "bootstrap", guiDomain(), a.plistPath(svc)); err != nil {
+			if err := a.run("launchctl", "bootstrap", guiDomain(), a.plistPath(svc)); err != nil {
 				return "", err
 			}
 			// RunAtLoad=true 时 bootstrap 已启动；kickstart 对已运行的会报错，忽略
-			_ = runCmd("launchctl", "kickstart", guiDomain()+"/"+a.label(svc))
+			_ = a.run("launchctl", "kickstart", guiDomain()+"/"+a.label(svc))
 		}
 		for i := 0; i < 15; i++ {
 			if _, pid := a.launchdState(svc); pid > 0 && pidAlive(pid) {
@@ -778,7 +778,7 @@ func (a *App) stopService(svc Service) (string, error) {
 	pid, how := a.findPID(svc, snap)
 	loaded, _ := a.launchdState(svc)
 	if runtime.GOOS == "darwin" && loaded {
-		if err := runCmd("launchctl", "bootout", guiDomain()+"/"+a.label(svc)); err != nil {
+		if err := a.run("launchctl", "bootout", guiDomain()+"/"+a.label(svc)); err != nil {
 			return "", err
 		}
 		a.invalidateDiscovery()
@@ -1311,346 +1311,6 @@ func writeJSON(w http.ResponseWriter, code int, obj any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
 	w.Write(b)
-}
-
-func (a *App) handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(indexHTML)
-	})
-	mux.HandleFunc("/assets/apple.css", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=300")
-		w.Write(appleCSS)
-	})
-	mux.HandleFunc("/assets/apple-dark.css", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Header().Set("Cache-Control", "public, max-age=300")
-		w.Write(appleDarkCSS)
-	})
-	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
-		if !a.authed(r) {
-			writeJSON(w, 403, map[string]any{"error": "unauthorized"})
-			return
-		}
-		svcs := a.loadServices()
-		snap := takeSnapshot()
-		a.histMu.Lock()
-		hist := append([]HistPoint{}, a.history...)
-		a.histMu.Unlock()
-		sites := a.siteViews(svcs, snap)
-		mdns := a.mdnsRecords(sites, snap)
-		sites = a.applySiteControls(sites, mdns, svcs)
-		views := a.serviceViews(svcs, snap)
-		writeJSON(w, 200, map[string]any{
-			"version": version, "system": a.systemView(),
-			"services":      views,
-			"projects":      a.buildProjects(views, sites, mdns, snap),
-			"discovered":    a.discover(svcs, snap, false),
-			"ignored_count": len(a.loadIgnored()),
-			"history":       hist,
-			"lan_ip":        lanIP(),
-			"sites":         sites,
-			"mdns":          mdns,
-			"launchagents":  a.launchAgents(svcs, snap),
-		})
-	})
-	mux.HandleFunc("/api/log", func(w http.ResponseWriter, r *http.Request) {
-		if !a.authed(r) {
-			writeJSON(w, 403, map[string]any{"error": "unauthorized"})
-			return
-		}
-		writeJSON(w, 200, map[string]any{"log": a.tailLog(r.URL.Query().Get("name"), 80)})
-	})
-	mux.HandleFunc("/api/mdns/log", func(w http.ResponseWriter, r *http.Request) {
-		if !a.authed(r) {
-			writeJSON(w, 403, map[string]any{"error": "unauthorized"})
-			return
-		}
-		host := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("host")))
-		if host != "" && !isLocalHost(host) {
-			writeJSON(w, 400, map[string]any{"error": "不是合法的 .local 域名"})
-			return
-		}
-		text, source := a.mdnsLog(host)
-		writeJSON(w, 200, map[string]any{"log": text, "source": source})
-	})
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || !a.authed(r) {
-			writeJSON(w, 403, map[string]any{"error": "unauthorized"})
-			return
-		}
-		var body map[string]json.RawMessage
-		json.NewDecoder(r.Body).Decode(&body)
-		getStr := func(k string) string {
-			var s string
-			json.Unmarshal(body[k], &s)
-			return s
-		}
-		getInt := func(k string) int {
-			var n int
-			json.Unmarshal(body[k], &n)
-			return n
-		}
-		switch r.URL.Path {
-		case "/api/action":
-			svc, _, ok := findService(a.loadServices(), getStr("name"))
-			if !ok {
-				writeJSON(w, 404, map[string]any{"error": "unknown service"})
-				return
-			}
-			var msg string
-			var err error
-			switch getStr("action") {
-			case "start":
-				msg, err = a.startService(svc)
-			case "stop":
-				msg, err = a.stopService(svc)
-			case "restart":
-				msg, err = a.restartService(svc)
-			default:
-				writeJSON(w, 400, map[string]any{"error": "bad action"})
-				return
-			}
-			if err != nil {
-				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
-				return
-			}
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
-		case "/api/adopt":
-			svc, msg, err := a.adopt(getInt("pid"))
-			if err != nil {
-				writeJSON(w, 409, map[string]any{"ok": false, "message": msg})
-				return
-			}
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg, "service": svc})
-		case "/api/import":
-			svc, msg, err := a.importLaunchAgent(getStr("label"))
-			if err != nil {
-				writeJSON(w, 409, map[string]any{"ok": false, "message": msg})
-				return
-			}
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg, "service": svc})
-		case "/api/mdns/refresh":
-			force := false
-			if raw, ok := body["force"]; ok {
-				json.Unmarshal(raw, &force)
-			}
-			msg, err := a.mdnsRefresh(getStr("host"), force)
-			if err != nil {
-				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
-				return
-			}
-			clearResolveCache()
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
-		case "/api/site/action":
-			msg, err := a.siteAction(getStr("host"), getStr("action"))
-			if err != nil {
-				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
-				return
-			}
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
-		case "/api/site/toggle":
-			var value bool
-			json.Unmarshal(body["value"], &value)
-			msg, err := a.setSiteAutostart(getStr("host"), value)
-			if err != nil {
-				var ce capabilityError
-				if errors.As(err, &ce) {
-					writeJSON(w, 409, map[string]any{"ok": false, "error": err.Error(), "message": err.Error()})
-					return
-				}
-				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
-				return
-			}
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
-		case "/api/site/keepalive":
-			var value bool
-			json.Unmarshal(body["value"], &value)
-			msg, err := a.setSiteKeepAlive(getStr("host"), value)
-			if err != nil {
-				var ce capabilityError
-				if errors.As(err, &ce) {
-					writeJSON(w, 409, map[string]any{"ok": false, "error": err.Error(), "message": err.Error()})
-					return
-				}
-				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
-				return
-			}
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
-		case "/api/ignore":
-			writeJSON(w, 200, map[string]any{"ok": true, "message": a.ignore(getInt("pid"))})
-		case "/api/unignore":
-			a.saveIgnored(nil)
-			a.invalidateDiscovery()
-			writeJSON(w, 200, map[string]any{"ok": true, "message": "已恢复显示全部被忽略的进程"})
-		case "/api/service":
-			var svc Service
-			if err := json.Unmarshal(body["service"], &svc); err != nil || svc.Name == "" || svc.Command == "" {
-				writeJSON(w, 400, map[string]any{"error": "name 和 command 必填"})
-				return
-			}
-			svc.Name = strings.TrimSpace(svc.Name)
-			if !validName(svc.Name) {
-				writeJSON(w, 400, map[string]any{"error": "名称只能用中英文、数字、空格和 _ . -，最长 64 字"})
-				return
-			}
-			svcs := a.loadServices()
-			orig := getStr("original_name")
-			if orig == "" {
-				orig = svc.Name
-			}
-			var oldSvc Service
-			existed, renameLabel := false, false
-			wasLoaded := false
-			if o, idx, ok := findService(svcs, orig); ok {
-				oldSvc, existed = o, true
-				wasLoaded, _ = a.launchdState(o)
-				// 纳管的 LaunchAgent：保留原 label / 原日志路径 / 来源，前端没传就沿用
-				if svc.Label == "" {
-					svc.Label = o.Label
-				}
-				if svc.LogPath == "" {
-					svc.LogPath = o.LogPath
-				}
-				if svc.Source == "" {
-					svc.Source = o.Source
-				}
-				renameLabel = o.Name != svc.Name || a.label(o) != a.label(svc)
-				svcs[idx] = svc
-			} else {
-				svcs = append(svcs, svc)
-			}
-			if err := a.saveServices(svcs); err != nil {
-				writeJSON(w, 500, map[string]any{"error": err.Error()})
-				return
-			}
-			// 改名/换 label：停掉旧 launchd 登记并清理旧 plist
-			if existed && renameLabel && runtime.GOOS == "darwin" {
-				if loaded, _ := a.launchdState(oldSvc); loaded {
-					_ = runCmd("launchctl", "bootout", guiDomain()+"/"+a.label(oldSvc))
-				}
-				os.Remove(a.plistPath(oldSvc))
-				a.procMu.Lock()
-				delete(a.procs, oldSvc.Name)
-				a.procMu.Unlock()
-			}
-			_ = a.writePlist(svc)
-			reloaded := false
-			if runtime.GOOS == "darwin" {
-				if renameLabel && wasLoaded {
-					// 原来是运行中的托管服务：用新 plist 重新拉起
-					if err := runCmd("launchctl", "bootstrap", guiDomain(), a.plistPath(svc)); err == nil {
-						_ = runCmd("launchctl", "kickstart", guiDomain()+"/"+a.label(svc))
-						reloaded = true
-					}
-				} else {
-					reloaded, _ = a.reloadIfLoaded(svc)
-				}
-			}
-			a.invalidateDiscovery()
-			msg := "已保存：" + svc.Name
-			if reloaded {
-				msg += "（已重启，新配置已生效）"
-			}
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
-		case "/api/service/delete":
-			name := getStr("name")
-			svcs := a.loadServices()
-			svc, idx, ok := findService(svcs, name)
-			if !ok {
-				writeJSON(w, 404, map[string]any{"error": "unknown service"})
-				return
-			}
-			a.stopService(svc)
-			if runtime.GOOS == "darwin" {
-				os.Remove(a.plistPath(svc))
-			}
-			svcs = append(svcs[:idx], svcs[idx+1:]...)
-			a.saveServices(svcs)
-			a.invalidateDiscovery()
-			writeJSON(w, 200, map[string]any{"ok": true, "message": "已删除登记：" + name + "（程序文件没动）"})
-		case "/api/service/toggle":
-			name, field := getStr("name"), getStr("field")
-			var value bool
-			json.Unmarshal(body["value"], &value)
-			if runtime.GOOS != "darwin" {
-				writeJSON(w, 409, map[string]any{"ok": false, "error": "当前系统没有 launchd，不支持开机自启/崩溃拉起"})
-				return
-			}
-			svcs := a.loadServices()
-			svc, idx, ok := findService(svcs, name)
-			if !ok {
-				writeJSON(w, 404, map[string]any{"error": "unknown service"})
-				return
-			}
-			msg := ""
-			switch field {
-			case "autostart":
-				svc.Autostart = value
-				svcs[idx] = svc
-				a.saveServices(svcs)
-				if err := a.writePlist(svc); err != nil {
-					writeJSON(w, 500, map[string]any{"ok": false, "message": "写入 plist 失败：" + err.Error()})
-					return
-				}
-				if value {
-					msg = name + " 已开开机自启"
-					if pid, _ := a.findPID(svc, takeSnapshot()); pid == 0 {
-						if m, err := a.startService(svc); err == nil {
-							msg += "，" + m
-						}
-					}
-				} else {
-					msg = name + " 已关开机自启（当前运行不受影响）"
-				}
-			case "keep_alive":
-				svc.KeepAlive = value
-				svcs[idx] = svc
-				a.saveServices(svcs)
-				if err := a.writePlist(svc); err != nil {
-					writeJSON(w, 500, map[string]any{"ok": false, "message": "写入 plist 失败：" + err.Error()})
-					return
-				}
-				word := map[bool]string{true: "开启", false: "关闭"}[value]
-				reloaded, rerr := a.reloadIfLoaded(svc)
-				if rerr != nil {
-					// 配置已写入但重载失败：尝试直接拉起一次兜底
-					if m, serr := a.startService(svc); serr == nil {
-						msg = fmt.Sprintf("%s 崩溃自动拉起已%v（重载失败，已重新拉起：%s）", name, word, m)
-					} else {
-						writeJSON(w, 500, map[string]any{"ok": false, "message": fmt.Sprintf("%s 崩溃自动拉起已写入配置，但重载失败：%v", name, rerr)})
-						return
-					}
-				} else if reloaded {
-					// 开机自启关闭时 RunAtLoad=false，bootstrap 不会自动拉起，确认进程在跑
-					if pid, _ := a.findPID(svc, takeSnapshot()); pid == 0 {
-						if m, serr := a.startService(svc); serr == nil {
-							msg = fmt.Sprintf("%s 崩溃自动拉起已%v（已重启生效：%s）", name, word, m)
-						} else {
-							msg = fmt.Sprintf("%s 崩溃自动拉起已%v（重启失败：%v）", name, word, serr)
-						}
-					} else {
-						msg = fmt.Sprintf("%s 崩溃自动拉起已%v（已重启生效）", name, word)
-					}
-				} else {
-					msg = fmt.Sprintf("%s 崩溃自动拉起已%v（下次启动后生效）", name, word)
-				}
-			default:
-				writeJSON(w, 400, map[string]any{"error": "bad field"})
-				return
-			}
-			writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
-		default:
-			writeJSON(w, 404, map[string]any{"error": "not found"})
-		}
-	})
-	return mux
 }
 
 // ---------- CLI（给 agent / 脚本用，走本地 API） ----------

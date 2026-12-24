@@ -22,6 +22,10 @@ if [[ ! -x ./macmini-panel ]]; then
 fi
 
 mkdir -p "$DEST/logs" "$HOME/Library/LaunchAgents"
+# 升级前保留上一版二进制，配合 scripts/rollback.sh 秒级回滚
+if [[ -x "$DEST/macmini-panel" ]]; then
+  cp "$DEST/macmini-panel" "$DEST/macmini-panel.prev"
+fi
 cp ./macmini-panel "$DEST/macmini-panel"
 chmod +x "$DEST/macmini-panel"
 # 这是自己机器上要跑的未签名二进制，去掉下载隔离标记，否则 Gatekeeper 会拦
@@ -75,7 +79,7 @@ for i in {1..15}; do
   if curl -fsS -m 1 "http://127.0.0.1:$PORT/api/status" >/dev/null 2>&1; then break; fi
   sleep 0.2
 done
-echo "面板已安装并启动（LaunchAgent：$LABEL）"
+echo "面板已安装并启动（LaunchAgent：$LABEL，版本：$("$DEST/macmini-panel" version 2>/dev/null | awk '{print $2}')）"
 echo "数据目录：$DEST（services.json / ignored.json / logs/）"
 if [[ "$HOST" == "127.0.0.1" ]]; then
   echo "打开：http://127.0.0.1:$PORT"

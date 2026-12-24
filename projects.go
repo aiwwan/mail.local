@@ -114,7 +114,7 @@ func (a *App) siteProject(s Site, host string, md MdnsRecord, views map[string]S
 		p.KeepAliveHint = "该域名没有 mDNS LaunchAgent，不支持崩溃拉起"
 	default:
 		p.CanAutostart = true
-		keep, editable := readAgentKeepAlive(plist)
+		keep, editable := readAgentKeepAlive(a.runner(), plist)
 		p.KeepAlive, p.CanKeepAlive = keep, editable
 		if !editable {
 			p.KeepAliveHint = "该 mDNS LaunchAgent 的 KeepAlive 是条件配置，面板不支持直接改写"

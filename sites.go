@@ -557,7 +557,7 @@ func clearResolveCache() {
 	resolveMu.Unlock()
 }
 
-func resolveLocal(host string, fresh bool) []string {
+func (a *App) resolveLocal(host string, fresh bool) []string {
 	resolveMu.Lock()
 	if e, ok := resolveCache[host]; ok && !fresh && time.Since(e.at) < 6*time.Second {
 		ips := e.ips
@@ -565,18 +565,27 @@ func resolveLocal(host string, fresh bool) []string {
 		return ips
 	}
 	resolveMu.Unlock()
-	ips := lookupHostSystem(host)
+	ips := a.lookupHostSystem(host)
 	resolveMu.Lock()
 	resolveCache[host] = resolveEntry{ips: ips, at: time.Now()}
 	resolveMu.Unlock()
 	return ips
 }
 
-func lookupHostSystem(host string) []string {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
+func (a *App) lookupHostSystem(host string) []string {
 	if runtime.GOOS == "darwin" {
-		out, err := exec.CommandContext(ctx, "dscacheutil", "-q", "host", "-a", "name", host).Output()
+		// 生产走带 2s 超时的 dscacheutil；注入 runner 时留给测试替身处理。
+		var (
+			out []byte
+			err error
+		)
+		if a.cmd == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			out, err = exec.CommandContext(ctx, "dscacheutil", "-q", "host", "-a", "name", host).Output()
+		} else {
+			out, err = a.runner().Output("dscacheutil", "-q", "host", "-a", "name", host)
+		}
 		if err != nil {
 			return nil
 		}
@@ -652,7 +661,7 @@ func (a *App) mdnsRecords(sites []Site, snap *snapshot) []MdnsRecord {
 	}
 	sort.Strings(hosts)
 	out := make([]MdnsRecord, 0, len(hosts))
-	loaded := loadedAgents()
+	loaded := a.loadedAgents()
 	for _, h := range hosts {
 		rec := MdnsRecord{Host: h, InConfig: inConfig[h]}
 		if r, ok := regs[h]; ok && pidAlive(r.PID) {
@@ -667,7 +676,7 @@ func (a *App) mdnsRecords(sites []Site, snap *snapshot) []MdnsRecord {
 		}
 		// 未注册时不做系统解析：.local 未注册会让 dscacheutil 等上 5 秒超时，拖慢状态接口
 		if rec.Registered {
-			rec.Resolved = resolveLocal(h, false)
+			rec.Resolved = a.resolveLocal(h, false)
 		}
 		rec.Stale = rec.Registered && ip != "" && rec.IP != ip
 		rec.OK = rec.Registered && !rec.Stale && len(rec.Resolved) > 0 && (ip == "" || containsString(rec.Resolved, rec.IP))
@@ -679,6 +688,14 @@ func (a *App) mdnsRecords(sites []Site, snap *snapshot) []MdnsRecord {
 func isLocalHost(h string) bool {
 	return strings.HasSuffix(h, ".local") && len(h) > len(".local") &&
 		regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*\.local$`).MatchString(h)
+}
+
+// waitMdns 等待域名重新注册：测试可注入 waitMdnsFn，生产走 waitMdnsReg。
+func (a *App) waitMdns(host, ip string, oldPID int, timeout time.Duration) (mdnsReg, bool) {
+	if a.waitMdnsFn != nil {
+		return a.waitMdnsFn(host, ip, oldPID, timeout)
+	}
+	return waitMdnsReg(host, ip, oldPID, timeout)
 }
 
 // waitMdnsReg 轮询等待 host 的 mDNS 注册生效（IP 正确、进程存活且 PID 已变化）。
@@ -697,8 +714,8 @@ func waitMdnsReg(host, ip string, oldPID int, timeout time.Duration) (mdnsReg, b
 }
 
 // kickstartAgent 让 launchd 重启指定 LaunchAgent（-k 会先结束旧实例再拉起）。
-func kickstartAgent(label string) error {
-	out, err := exec.Command("launchctl", "kickstart", "-k", guiDomain()+"/"+label).CombinedOutput()
+func (a *App) kickstartAgent(label string) error {
+	out, err := a.runner().CombinedOutput("launchctl", "kickstart", "-k", guiDomain()+"/"+label)
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg == "" {
@@ -744,7 +761,7 @@ func (a *App) mdnsRefresh(host string, force bool) (string, error) {
 	}
 
 	regs := mdnsRegistrations(snap)
-	loaded := loadedAgents()
+	loaded := a.loadedAgents()
 	var msgs []string
 	for _, h := range hosts {
 		r, ok := regs[h]
@@ -762,11 +779,11 @@ func (a *App) mdnsRefresh(host string, force bool) (string, error) {
 			agent = mdnsAgentLabel(snap, r.PID, loaded)
 		}
 		if agent != "" {
-			if err := kickstartAgent(agent); err != nil {
+			if err := a.kickstartAgent(agent); err != nil {
 				msgs = append(msgs, h+" 刷新失败：launchctl kickstart "+agent+"："+err.Error())
 				continue
 			}
-			newReg, okNew := waitMdnsReg(h, ip, r.PID, 5*time.Second)
+			newReg, okNew := a.waitMdns(h, ip, r.PID, 5*time.Second)
 			if !okNew {
 				msgs = append(msgs, h+" 刷新失败：LaunchAgent "+agent+" 未在预期时间内重新注册")
 				continue
@@ -802,7 +819,7 @@ func (a *App) mdnsRefresh(host string, force bool) (string, error) {
 			msgs = append(msgs, h+" 刷新失败："+err.Error())
 			continue
 		}
-		_, okNew := waitMdnsReg(h, ip, 0, 2*time.Second)
+		_, okNew := a.waitMdns(h, ip, 0, 2*time.Second)
 		clearResolveCache()
 		switch {
 		case !okNew:
@@ -819,7 +836,7 @@ func (a *App) mdnsRefresh(host string, force bool) (string, error) {
 	regs = mdnsRegistrations(takeSnapshot())
 	for _, h := range hosts {
 		if r, ok := regs[h]; ok && r.IP == ip && pidAlive(r.PID) {
-			msgs = append(msgs, h+" 解析："+strings.Join(resolveLocal(h, true), "/"))
+			msgs = append(msgs, h+" 解析："+strings.Join(a.resolveLocal(h, true), "/"))
 		}
 	}
 	a.invalidateDiscovery()
@@ -833,7 +850,7 @@ func (a *App) mdnsLog(host string) (string, string) {
 	if host != "" {
 		snap := takeSnapshot()
 		if r, ok := mdnsRegistrations(snap)[host]; ok && pidAlive(r.PID) {
-			label := mdnsAgentLabel(snap, r.PID, loadedAgents())
+			label := mdnsAgentLabel(snap, r.PID, a.loadedAgents())
 			if label != "" {
 				for _, ag := range a.parsedAgents() {
 					if ag.Label == label && ag.LogPath != "" {

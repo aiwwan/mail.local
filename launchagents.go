@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -61,8 +60,8 @@ func shellJoin(args []string) string {
 
 // parseLaunchAgentPlist 用系统自带的 plutil 把 plist 转成 JSON 再解析，
 // 兼容 XML 与二进制 plist。
-func parseLaunchAgentPlist(path string) (LaunchAgent, bool) {
-	out, err := exec.Command("plutil", "-convert", "json", "-o", "-", path).Output()
+func parseLaunchAgentPlist(ex commandRunner, path string) (LaunchAgent, bool) {
+	out, err := ex.Output("plutil", "-convert", "json", "-o", "-", path)
 	if err != nil || len(out) == 0 {
 		return LaunchAgent{}, false
 	}
@@ -141,9 +140,9 @@ func nameFromLabel(label string) string {
 
 // loadedAgents 一次 `launchctl list` 拿到全部已加载 agent 的 (label -> pid)，
 // pid 为 0 表示已加载但当前没有进程。
-func loadedAgents() map[string]int {
+func (a *App) loadedAgents() map[string]int {
 	res := map[string]int{}
-	out, err := exec.Command("launchctl", "list").Output()
+	out, err := a.runner().Output("launchctl", "list")
 	if err != nil {
 		return res
 	}
@@ -198,7 +197,7 @@ func (a *App) parsedAgents() []LaunchAgent {
 	sort.Strings(entries)
 	out := []LaunchAgent{}
 	for _, p := range entries {
-		ag, ok := parseLaunchAgentPlist(p)
+		ag, ok := parseLaunchAgentPlist(a.runner(), p)
 		if !ok {
 			continue
 		}
@@ -218,7 +217,7 @@ func (a *App) parsedAgents() []LaunchAgent {
 // launchAgents 返回带运行状态/资源占用的 LaunchAgent 列表，并标出是否已纳入面板。
 func (a *App) launchAgents(svcs []Service, snap *snapshot) []LaunchAgent {
 	parsed := a.parsedAgents()
-	loaded := loadedAgents()
+	loaded := a.loadedAgents()
 	imported := map[string]bool{}
 	for _, s := range svcs {
 		if s.Label != "" {
