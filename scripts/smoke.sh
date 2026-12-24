@@ -25,7 +25,7 @@ for p in ps:
 print("smoke: version=%s projects=%d" % (d["version"], len(ps)))
 '
 
-fetch "$BASE/" | grep -q '/assets/app.js'
-fetch "$BASE/assets/app.js" | grep -q 'refresh(true)'
+fetch "$BASE/" | grep '/assets/app.js' >/dev/null
+fetch "$BASE/assets/app.js" | grep 'refresh(true)' >/dev/null
 fetch "$BASE/assets/apple.css" >/dev/null
 echo "smoke OK: $BASE"
