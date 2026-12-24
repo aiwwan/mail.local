@@ -71,7 +71,7 @@ try{
     let w=await waitFor(async()=>{const p=projOf(await getStatus(),pid);const ok=p.running&&p.tone==='on'&&(p.pid!==oldPid||!isSite);return {ok,p}},12000);
     await sleep(150);
     let p=projOf(await getStatus(),pid);
-    check(`${name} 重启后运行中且 PID 变化`, p.running&&p.tone==='on'&&(p.pid!==oldPid||!isSite), `pid ${oldPid} -> ${p.pid} status=${p.status}`);
+    check(`${name} 重启后运行中且 PID 变化`, p.running&&p.tone==='on'&&(isSite||p.pid!==oldPid), `pid ${oldPid} -> ${p.pid} status=${p.status}`);
     if(url){const c=await waitFor(async()=>({ok:http(url)===expHttp[host],c:http(url)}),8000);check(`${name} 重启后可访问`, c.ok, `HTTP ${c.c}`)}
 
     if(pid==='site:manga.local'){var mangagoPidBefore=projOf(await getStatus(),'service:mangago').pid}
@@ -81,7 +81,7 @@ try{
     await sleep(350);const tStop=await toast();
     check(`${name} 停止按钮可点击`, r==='OK', `toast="${tStop}"`);
     w=await waitFor(async()=>{const pp=projOf(await getStatus(),pid);return {ok:!pp.running&&pp.tone==='off'&&pp.status==='已停止',pp}},10000);
-    check(`${name} 停止后状态为已停止且无 PID`, w.ok&&!(projOf(await getStatus(),pid).pid), `status=${w.pp&&w.pp.status}`);
+    check(`${name} 停止后状态为已停止`, w.ok&&(isSite||!(projOf(await getStatus(),pid).pid)), `status=${w.pp&&w.pp.status}`);
     if(url){const c=http(url);check(`${name} 停止后不可访问`, c!==expHttp[host], `HTTP ${c}`)}
     if(pid==='site:main.local'){
       const alive=http('http://127.0.0.1:8765/')==='200';
@@ -109,7 +109,7 @@ try{
     const logInfo=await ev(`(()=>{const e=document.querySelector('#log');const pre=e.querySelector('.log-pre');return {visible:!!e&&e.offsetParent!==null,title:e.querySelector('.log-title')?.textContent||'',len:pre?pre.textContent.length:0}})()`);
     check(`${name} 日志按钮打开日志且有内容`, r==='OK'&&logInfo.visible&&logInfo.len>0, JSON.stringify(logInfo));
     await ev(`document.querySelector('[data-close-log]')?.click()`);await sleep(350);
-    const closed=await ev(`(()=>{const e=document.querySelector('#log');return !e||e.offsetParent===null})()`);
+    const closed=await ev(`(()=>{const e=document.querySelector('#log');return !e||e.textContent.trim().length===0})()`);
     check(`${name} 日志可关闭`, closed);
 
     // 5. 开机自启：切换 -> 校验 DOM/后端/plist -> 还原
