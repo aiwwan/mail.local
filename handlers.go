@@ -77,6 +77,9 @@ func serveAsset(w http.ResponseWriter, data []byte, ctype string) {
 func (a *App) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.handleIndex)
+	mux.HandleFunc("/assets/glass.css", func(w http.ResponseWriter, r *http.Request) {
+		serveAsset(w, glassCSS, "text/css; charset=utf-8")
+	})
 	mux.HandleFunc("/assets/apple.css", func(w http.ResponseWriter, r *http.Request) {
 		serveAsset(w, appleCSS, "text/css; charset=utf-8")
 	})

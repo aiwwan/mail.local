@@ -29,6 +29,11 @@ import (
 //go:embed web/index.html
 var indexHTML []byte
 
+//go:embed web/assets/glass.css
+var glassCSS []byte
+
+// apple.css / apple-dark.css 为旧版前端样式，保留路由兼容，不再被首页引用。
+//
 //go:embed web/assets/apple.css
 var appleCSS []byte
 
